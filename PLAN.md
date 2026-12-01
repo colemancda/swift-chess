@@ -360,6 +360,9 @@ I loaded every Chess mesh with SceneKit:
   - **The first CI run failed in sjeng, so the engine moved to tag `11.2.2`:**
     - **macOS (Xcode 26.6):** SwiftPM renames a testable executable's entry point to `<target>_main`, which for the target `sjeng` collided with the engine's own `sjeng_main`. The target is now `SjengCommand`; the product and binary are still `sjeng`.
     - **Linux:** three macOS-only assumptions. `<machine/endian.h>` is now portable. The ndbm binary opening book is stubbed out where `ndbm.h` is missing; the text book still works. Duplicate global definitions that only macOS's linker merged are now single definitions.
+  - **The second run found two more problems:**
+    - **Linux x86_64:** sjeng's `floorf` needs `libm`, which arm64 never calls. sjeng 11.2.3 links it on Linux.
+    - **macOS:** CI's SwiftPM uses the older "native" build system, whose resource bundle is flat. `ChessResources` now finds the copied folder in either layout, and the board tests pass with `--build-system native` locally.
   - **Linux checked locally:** in Docker (`swift:6.4-trixie`, arm64) the whole package passes: ChessGame 26, ChessEngine 18 (real sjeng games and the variant self-play), ChessCore 64, and ChessBoard3D's 4 non-SceneKit tests.
 - **Still open:**
   - **The app's own icon.** It still has none, and Chess's can't be used.
