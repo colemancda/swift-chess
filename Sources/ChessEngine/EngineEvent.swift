@@ -19,6 +19,9 @@ public enum EngineEvent: Hashable, Sendable {
     case newGame
     /// The engine declared the game over, with its reason.
     case result(GameResult, reason: String)
+    /// The engine's evaluation after a search, in pawns from its own side, and the search depth.
+    /// sjeng reports it as `tellics whisper d4 +0.25 …` once `post` is on.
+    case evaluation(depth: Int, score: Double)
     /// The engine process ended, with its exit status if known.
     case exited(Int32?)
     /// Any other line, such as search statistics.
@@ -40,6 +43,8 @@ public enum EngineEvent: Hashable, Sendable {
             self = .pong(number)
         } else if text.hasPrefix("tellics set 1 Sjeng") {
             self = .newGame
+        } else if let evaluation = Self.evaluation(in: text) {
+            self = evaluation
         } else if let result = Self.result(in: text) {
             self = result
         } else {
@@ -52,6 +57,16 @@ public enum EngineEvent: Hashable, Sendable {
         let rest = text.dropFirst(prefix.count)
         guard !rest.contains(" ") else { return nil }
         return Move(coordinate: rest)
+    }
+
+    private static func evaluation(in text: String) -> EngineEvent? {
+        let words = text.split(separator: " ")
+        guard words.count >= 4, words[0] == "tellics", words[1] == "whisper",
+              words[2].hasPrefix("d"), let depth = Int(words[2].dropFirst()),
+              let score = Double(words[3]) else {
+            return nil
+        }
+        return .evaluation(depth: depth, score: score)
     }
 
     private static func result(in text: String) -> EngineEvent? {
