@@ -39,9 +39,9 @@ Taken from Chess.app's `MainMenu.xib`, `Board.xib` and `MBCBoardWin` actions:
 
 | Source | Lines | What it does | Plan |
 |---|---|---|---|
-| `MBCBoard.mm/.h`, `MBCBoardEnums.h` | ~1.6k | Position, `MBCMove`, make/unmake, drops for Crazyhouse, SAN, FEN, game-over rules for all four variants | **Port to Swift** (`ChessCore`) |
-| `MBCMoveGenerator.mm/.h` | ~620 | Legal move generation with bitboards, variant rules | **Port to Swift** (`ChessCore`) |
-| `MBCDocument.mm` | ~1k | Game file and PGN reading and writing, game info | **Port** the formats to `ChessCore`; the document plumbing goes to SwiftUI `DocumentGroup` |
+| `MBCBoard.mm/.h`, `MBCBoardEnums.h` | ~1.6k | Position, `MBCMove`, make/unmake, drops for Crazyhouse, FEN, PGN movetext, game-over rules for all four variants | **Reference** for `ChessCore`, which is written fresh with the same square numbering, piece order and formats |
+| `MBCMoveGenerator.mm/.h` | ~620 | **Pseudo-legal** moves for disambiguation and speech; castling ignores attacked squares, and legality is left to the engine | **Reference only**: `ChessCore` has its own complete legal generator, checked by perft |
+| `MBCDocument.mm` | ~1k | `.game` property list and PGN writing (Chess never reads PGN), game info | **Formats** reimplemented in `ChessCore`; the document plumbing goes to SwiftUI `DocumentGroup` |
 | `MBCEngine.mm/.h` | ~650 | Starts `sjeng` with `NSTask` and pipes, speaks xboard, maps levels to `sd N` | **Port** to `SjengEngine` on swift-subprocess |
 | `MBCEngineCommands.l` | 14 rules | A flex lexer for engine output | **Replace** with a Swift line parser |
 | `MBCPlayer`, `MBCInteractivePlayer`, `MBCController` (game flow parts) | ~1.1k | Turns, human input, hints, draw offers, resignation | **Port** into `GameController` |
@@ -79,12 +79,13 @@ swift-chess/
 ├── Package.swift                  # local package, macOS 15+ (Linux later)
 ├── Sources/
 │   ├── ChessCore/                 # pure Swift, Foundation at most; Linux-ready
-│   │   ├── Piece, Square, Move, Variant
-│   │   ├── Position.swift         # make/unmake, drops, FEN
-│   │   ├── MoveGenerator.swift    # ported from MBCMoveGenerator, all variants
-│   │   ├── SAN.swift
-│   │   ├── Game.swift             # moves, result, game info, Codable
-│   │   ├── PGN.swift              # read and write (from MBCDocument)
+│   │   ├── Piece, Square, Move, Variant, ChessError
+│   │   ├── Position.swift         # board, castling and en passant rights, clocks
+│   │   ├── MoveGenerator.swift    # legal moves, attacks, making moves, perft
+│   │   ├── FEN.swift, SAN.swift
+│   │   ├── Outcome.swift          # results, mate, stalemate, draws
+│   │   ├── Game.swift             # moves, undo, result, game info, Codable
+│   │   ├── PGN.swift              # read and write, with Apple's tag layout
 │   │   └── GameFile.swift         # the app's own game format
 │   ├── ChessEngine/               # swift-subprocess; Linux-ready
 │   │   ├── SjengEngine.swift
@@ -156,15 +157,24 @@ In this repo:
 
 ## 5. Phase A2: ChessCore and ChessGame
 
-- **Port the model:**
-  - `MBCBoardEnums` → `Piece`/`Color`/`Square`/`Variant`.
-  - `MBCMove` → `Move`, including Crazyhouse drops.
-  - `MBCMoveGenerator` → `MoveGenerator`, with the bitboards and the variant rules.
-  - `MBCBoard` → `Position` (make/unmake, castling, en passant, pieces in hand, 50-move rule, repetition) and `SAN`.
+**ChessCore status: standard chess done (2026-11-30).** It's fresh code, not a line-by-line port: Apple's move generator is only pseudo-legal and Chess.app left legality to sjeng, so ChessCore has its own complete rules and uses Apple's code as a reference for conventions and file formats. That makes it plain MIT (§10).
+- **Model:**
+  - `Piece`/`PieceColor`/`PieceKind`/`Square`/`Variant` follow Apple's numbering: a1 = 0, h8 = 63; king, queen, bishop, knight, rook, pawn.
+  - `Move` is a move or a Crazyhouse drop, with xboard coordinate notation (`e7e8q`, `P@e4`). It reads Apple's uppercase promotion letters.
+  - `Position` is a value type with no heap storage. It holds the board, side to move, castling and en passant rights, and both clocks.
+- **Rules:** `MoveGenerator` produces fully legal moves: castling through or out of check is refused, en passant needs a pawn to capture, and pins are respected. Game-over detection covers checkmate, stalemate, insufficient material, the fifty-move rule and threefold repetition. The en passant square only counts for repetition when a capture is legal.
+- **Notation:** FEN read and write; SAN with minimal disambiguation, check and mate marks. The SAN reader also accepts `0-0`, `e8Q` and `!?` marks.
+- **`Game`:** the move list, positions, undo, game info and result. It is `Codable` and replays its moves when decoded, so a saved game can't hold an illegal move. Rule draws end the game automatically, since sjeng doesn't claim them.
 - **Game files:**
-  - `PGN` reads and writes the same headers as `MBCDocument` (Event, Site from City/Country, Date, White, Black, Result, Variant).
-  - `GameFile` is the app's own format: JSON with the variant, the start FEN, the moves, the game info and the player settings.
-  - Chess.app's `.game` files (a property list) can be **imported**.
+  - `PGN` writes Apple's tag layout (Seven Tag Roster, Site as "City, Country", Time, Variant, plus SetUp/FEN for a custom start) and wraps lines at 79 characters. It reads PGN with comments, variations, glyphs and Apple's `[WhiteType: …]` tags.
+  - `GameFile` is the app's own format: JSON with the game, the player kinds and the engine level.
+  - Chess.app's `.game` property lists are **imported**, with moves replayed from the start or the saved position.
+- **Variants:** `Variant` lists all four, but `Game` throws `unsupportedVariant` for anything but standard until step 8 adds the rules.
+- **Tests:** 43 Swift Testing tests, about 1 s in a debug build:
+  - **perft** matches published node counts for 7 positions (start to depth 4; Kiwipete, positions 3–6 and mirrored 4 to depth 3–4).
+  - **Round-trips:** FEN, SAN for every legal move in three positions, PGN (including the Opera Game) and JSON.
+  - **Chess.app import:** property lists shaped as `MBCDocument` writes them.
+  - **Rules:** game-over detection.
 - **GameController** (ported from `MBCPlayer`, `MBCInteractivePlayer` and the game flow in `MBCController`):
   - It runs all four player pairings and owns the engine.
   - Turns are a state machine: `awaitingHuman`, `engineThinking`, `animating`, `gameOver`.
@@ -172,13 +182,10 @@ In this repo:
   - **Hint:** the engine's last `ponder` move, or a short search if there is none.
   - **Offer draw:** sends `draw`; the engine accepts or declines. **Resign** ends the game with the right result.
   - Computer vs Computer runs one engine for both sides, as Chess does.
-- Each ported file starts with a header naming its Apple source (§10).
-- **Tests:**
-  - perft from the start position (d1–4: 20 / 400 / 8,902 / 197,281), Kiwipete, and the en passant and promotion positions.
-  - Crazyhouse drop generation, and suicide/losers forced captures.
-  - FEN, SAN and PGN round-trips, plus importing a sample Chess.app `.game` file.
-  - Game-over rules.
-  - GameController with a fake engine: undo, hint, draw, resign, and all player pairings.
+- Each file ported line by line from Apple's code starts with a header naming its Apple source (§10).
+- **Still to test:**
+  - Crazyhouse drop generation, and suicide/losers forced captures (step 8).
+  - GameController with a fake engine: undo, hint, draw, resign, and all player pairings (step 5).
 
 **Done when:** all tests pass on macOS, and CI also builds and tests these modules on Linux.
 
@@ -297,7 +304,7 @@ The project is open source and stays MIT.
 | Part | Licence | What this project does |
 |---|---|---|
 | Code written for this project | **MIT** (`LICENSE`) | Normal |
-| Swift ports of Apple's Chess source (`MBCBoard`, `MBCMoveGenerator`, `MBCDocument` formats, `MBCEngine`, `MBCPlayer`, `MBCInteractivePlayer`, `MBCController` game flow, accessibility, camera limits) | **Apple Sample Code License**: you may use, modify and redistribute; it doesn't grant sublicensing, so these files stay under Apple's terms alongside MIT | Each file's header names its Apple source; `LICENSES/Apple-Sample-Code.txt` carries Apple's text |
+| Swift ports of Apple's Chess source, where code is translated rather than rewritten (likely `MBCEngine`, `MBCPlayer`, `MBCInteractivePlayer`, `MBCController` game flow, accessibility, camera limits). `ChessCore` is not one: it's written fresh, with Apple's code as a reference for formats only | **Apple Sample Code License**: you may use, modify and redistribute; it doesn't grant sublicensing, so these files stay under Apple's terms alongside MIT | Each file's header names its Apple source; `LICENSES/Apple-Sample-Code.txt` carries Apple's text |
 | Assets copied from Chess (`Resources/Meshes`, `Resources/MTL`, `Styles` plists, the PNGs) | **Apple Sample Code License** (Chess's README: everything outside `sjeng/`) | Listed in `NOTICE.md`; paths kept as in Chess-570.1 |
 | sjeng engine | **GPL v2** | A separate program, run as a helper process and spoken to over the public xboard protocol. Not linked |
 
@@ -326,7 +333,7 @@ This is the usual reading of these licences, not legal advice.
 | Step | Phase | Rough size | Depends on |
 |---|---|---|---|
 | 1 | A1 sjeng: build fix, resync, tests, tag; helper target in Xcode (**done**) | S | — |
-| 2 | A2 ChessCore (standard chess) + perft | M | — |
+| 2 | A2 ChessCore (standard chess) + perft (**done**) | M | — |
 | 3 | A4 assets, MeshLibrary, Materials, a static board in a SceneKit view | S–M | — |
 | 4 | A3 ChessEngine | S | 1, 2 |
 | 5 | A2 ChessGame: GameController, hints, draws, resign, undo | M | 2, 4 |
