@@ -25,6 +25,7 @@
 		7D9D1F18DD283A6B32FBF304 /* segtb.c in Sources */ = {isa = PBXBuildFile; fileRef = 5DD47946892B281B90426D46 /* segtb.c */; };
 		834A9DDADD53A28FC97C7651 /* ChessEngine in Frameworks */ = {isa = PBXBuildFile; productRef = 222ECB22FF570712D0979256 /* ChessEngine */; };
 		8D8F882388FE75CBE942E9B5 /* sjeng in Embed Engine Helper */ = {isa = PBXBuildFile; fileRef = D5EB2FBCAB3392DDD7957E7A /* sjeng */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		8F26A6192D7DC5A888072DEF /* ChessGame in Frameworks */ = {isa = PBXBuildFile; productRef = 9EC4BFA67761DE9C81B23EF3 /* ChessGame */; };
 		91D005FE125DC868C5B0A77D /* ttable.c in Sources */ = {isa = PBXBuildFile; fileRef = E267B084295C748BBA6EF01C /* ttable.c */; };
 		951497CD73C3CCA8BB09E53E /* eval.c in Sources */ = {isa = PBXBuildFile; fileRef = C9B32F8DE388AF564A4F10EC /* eval.c */; };
 		9FC3D2A8D13D643A8A029318 /* ecache.c in Sources */ = {isa = PBXBuildFile; fileRef = 72AF6E2C8B495A55B1D27056 /* ecache.c */; };
@@ -82,7 +83,7 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
-		5D55757ADA426B6D9DD7E9E8 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (834A9DDADD53A28FC97C7651 /* ChessEngine in Frameworks */, 4F090EB72F3314B40C75E185 /* ChessBoard3D in Frameworks */, ); runOnlyForDeploymentPostprocessing = 0; };
+		5D55757ADA426B6D9DD7E9E8 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (834A9DDADD53A28FC97C7651 /* ChessEngine in Frameworks */, 4F090EB72F3314B40C75E185 /* ChessBoard3D in Frameworks */, 8F26A6192D7DC5A888072DEF /* ChessGame in Frameworks */, ); runOnlyForDeploymentPostprocessing = 0; };
 		680F7BE5EEA4307B3FA729B1 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = ( ); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXFrameworksBuildPhase section */
 
@@ -97,7 +98,7 @@
 
 /* Begin PBXNativeTarget section */
 		6A47DF2298A7DDCC6C3515E2 /* sjeng */ = {isa = PBXNativeTarget; buildConfigurationList = EA0E8EACED05BEE4FDD0C436 /* Build configuration list for PBXNativeTarget "sjeng" */; buildPhases = (371057D06AC50DC1441A0715 /* Sources */, 680F7BE5EEA4307B3FA729B1 /* Frameworks */, ); buildRules = ( ); dependencies = ( ); name = sjeng; productName = sjeng; productReference = D5EB2FBCAB3392DDD7957E7A /* sjeng */; productType = "com.apple.product-type.tool"; };
-		F01C2E624E08A72BC055B46F /* SwiftChess */ = {isa = PBXNativeTarget; buildConfigurationList = FF7259B0DCBBE475EAB9296F /* Build configuration list for PBXNativeTarget "SwiftChess" */; buildPhases = (3E4D6E58A4CA4BCE236645B7 /* Sources */, 5D55757ADA426B6D9DD7E9E8 /* Frameworks */, B3CD4E14560BE6FC4B5990E0 /* Resources */, FA2C2633043883692D9E227A /* Embed Engine Helper */, ); buildRules = ( ); dependencies = (C50FC9BAC91D91E7CB8AB005 /* PBXTargetDependency */, ); name = SwiftChess; packageProductDependencies = (222ECB22FF570712D0979256 /* ChessEngine */, 3FABAEB9BBF1F5F5C3E2C95A /* ChessBoard3D */, ); productName = SwiftChess; productReference = 98F020B5F8517167D4549A62 /* SwiftChess.app */; productType = "com.apple.product-type.application"; };
+		F01C2E624E08A72BC055B46F /* SwiftChess */ = {isa = PBXNativeTarget; buildConfigurationList = FF7259B0DCBBE475EAB9296F /* Build configuration list for PBXNativeTarget "SwiftChess" */; buildPhases = (3E4D6E58A4CA4BCE236645B7 /* Sources */, 5D55757ADA426B6D9DD7E9E8 /* Frameworks */, B3CD4E14560BE6FC4B5990E0 /* Resources */, FA2C2633043883692D9E227A /* Embed Engine Helper */, ); buildRules = ( ); dependencies = (C50FC9BAC91D91E7CB8AB005 /* PBXTargetDependency */, ); name = SwiftChess; packageProductDependencies = (222ECB22FF570712D0979256 /* ChessEngine */, 3FABAEB9BBF1F5F5C3E2C95A /* ChessBoard3D */, 9EC4BFA67761DE9C81B23EF3 /* ChessGame */, ); productName = SwiftChess; productReference = 98F020B5F8517167D4549A62 /* SwiftChess.app */; productType = "com.apple.product-type.application"; };
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -139,6 +140,7 @@
 /* Begin XCSwiftPackageProductDependency section */
 		222ECB22FF570712D0979256 /* ChessEngine */ = {isa = XCSwiftPackageProductDependency; package = 46FA30A769E70D527B4F7423 /* XCLocalSwiftPackageReference "." */; productName = ChessEngine; };
 		3FABAEB9BBF1F5F5C3E2C95A /* ChessBoard3D */ = {isa = XCSwiftPackageProductDependency; package = 46FA30A769E70D527B4F7423 /* XCLocalSwiftPackageReference "." */; productName = ChessBoard3D; };
+		9EC4BFA67761DE9C81B23EF3 /* ChessGame */ = {isa = XCSwiftPackageProductDependency; package = 46FA30A769E70D527B4F7423 /* XCLocalSwiftPackageReference "." */; productName = ChessGame; };
 /* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 46F86FAA6BBF9AC94A7E4595 /* Project object */;
