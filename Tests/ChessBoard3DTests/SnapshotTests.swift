@@ -37,6 +37,14 @@ struct SnapshotTests {
         #expect(try isDetailed(image))
     }
 
+    @Test func rendersCrazyhouseShelf() throws {
+        let position = try Position(fen: "r1bqkb1r/ppp2ppp/2n2n2/3pp3/8/8/PPPP1PPP/RNBQKBNR[QNPPp] w KQkq - 0 5", variant: .crazyhouse)
+        let board = try ChessBoardScene(position: position)
+        board.selectedInHand = Piece(.white, .knight)
+        let image = try render(board, name: "crazyhouse")
+        #expect(try isDetailed(image))
+    }
+
     private func render(_ board: ChessBoardScene, name: String) throws -> CGImage {
         let device = try #require(MTLCreateSystemDefaultDevice())
         let renderer = SCNRenderer(device: device, options: nil)
