@@ -166,7 +166,12 @@ In this repo:
   - `PGN` writes Apple's tag layout (Seven Tag Roster, Site as "City, Country", Time, Variant, plus SetUp/FEN for a custom start) and wraps lines at 79 characters. It reads PGN with comments, variations, glyphs and Apple's `[WhiteType: …]` tags.
   - `GameFile` is the app's own format: JSON with the game, the player kinds and the engine level.
   - Chess.app's `.game` property lists are **imported**, with moves replayed from the start or the saved position.
-- **Variants:** `Variant` lists all four, but `Game` throws `unsupportedVariant` for anything but standard until step 8 adds the rules.
+- **Variants (step 8, done 2026-12-01):** all four, as sjeng and Chess play them:
+  - **Crazyhouse:** captured pieces change sides and can be dropped on any empty square, pawns not on the first or last rank. A captured promoted piece is held as a pawn. FEN holds the hand as `[QNp]` after the board and marks promoted pieces with `~`; SAN writes drops as `P@e5`. There is no insufficient-material draw.
+  - **Suicide:** captures are compulsory, the king is an ordinary piece (capturable, a promotion choice), and there is no castling and no check. A side with no pieces left wins; with no legal move, the side with fewer pieces wins, as FICS rules it, or it's a draw.
+  - **Losers:** normal rules with compulsory captures. A side reduced to its bare king, checkmated or stalemated wins, following Chess's `outcome`.
+  - **State:** `Position` carries the variant, the hand (one packed word) and the promoted squares, and stays free of heap storage. New `Outcome` cases: `lostAllPieces`, `stalemateWin`.
+  - **Checks:** Suicide's perft matches published antichess counts (20 / 400 / 8,067 / 153,299). Crazyhouse matches chess up to depth 4, as it must. sjeng plays each variant against itself to the end in `ChessEngineTests` (Crazyhouse mate after 27 plies, Suicide and Losers won by losing pieces after 52 and 68). ChessCore accepted every one of its moves and agreed on how each game ended.
 - **Tests:** 43 Swift Testing tests, about 1 s in a debug build:
   - **perft** matches published node counts for 7 positions (start to depth 4; Kiwipete, positions 3–6 and mirrored 4 to depth 3–4).
   - **Round-trips:** FEN, SAN for every legal move in three positions, PGN (including the Opera Game) and JSON.
@@ -193,7 +198,10 @@ In this repo:
     - **Fake engine (19):** every pairing; the engine as White; ignoring output before the new game is confirmed; resync after an illegal engine move; hints from pondering; take-back against the engine and between people; no take-back of the engine's opening move; draw offers by evaluation; resigning; an engine-declared result; restart after a crash; mate ending the game; new games starting and stopping the engine; promotion and cancelling it; rejecting wrong-side and illegal drops; saving settings.
     - **Real sjeng (4):** four rounds against it; take-back mid-game; sjeng as White; sjeng playing both sides for 16 moves.
 - Each file ported line by line from Apple's code starts with a header naming its Apple source (§10).
-- **Still to test:** Crazyhouse drop generation, and suicide/losers forced captures (step 8).
+- **Variants in the game and the app (step 8):**
+  - **`GameController`:** `newGame(…, variant:)` sends the variant to the engine. In Crazyhouse a person picks a piece from hand (`selectInHand`) and clicks a square, or drags it (`dropFromHand`); the display shows the drop targets.
+  - **Board:** the held pieces stand on a shelf beside the frame at x = 55, as in Chess's Metal view, with a count beside each kind held more than once. They can be clicked or dragged, and a dropped piece slides in from the shelf.
+  - **App:** the New Game sheet offers all four variants, each with a one-line summary of its rules. The status text covers the new endings.
 
 **Done when:** all tests pass on macOS, and CI also builds and tests these modules on Linux.
 
@@ -384,7 +392,7 @@ This is the usual reading of these licences, not legal advice.
 | 5 | A2 ChessGame: GameController, hints, draws, resign, undo (**done**) | M | 2, 4 |
 | 6 | A4 board input, animation, overlays, arrows, camera (**done**; hooking it to `GameController` is part of step 5) | M | 3 |
 | 7 | A5 app: documents, PGN, menus, sheets, settings, game log, floating board (**done**; icon and About in A6) | M–L | 5, 6 |
-| 8 | A2 + A4 variants: Crazyhouse, Suicide, Losers, reserve UI | M | 7 |
+| 8 | A2 + A4 variants: Crazyhouse, Suicide, Losers, reserve UI (**done**) | M | 7 |
 | 9 | A4 accessibility | S–M | 6 |
 | 10 | A6 verification, notices, release build | S–M | all |
 
@@ -413,5 +421,6 @@ The plan is to reuse everything except the macOS app target, and to add what's m
 - **SceneKit is deprecated.** Apple deprecated it at WWDC 2025 in favour of RealityKit. It still works on macOS 15 and later. Keeping SceneKit inside `ChessBoard3D` behind the board protocol limits the cost of a later move, whether to RealityKit or to swift-scene on macOS too.
 - **Asset drift.** The USDC files include stray cameras and lights, and later Chess releases may rename nodes. `MeshLibrary` looks up nodes by name, and its test checks names and bounds.
 - **Normal maps.** Chess's shader uses its own tangent setup (ModelIO adds tangents in `MBCMeshLoader.mm`). If the normal maps look inverted or seamed in SceneKit, flip their green channel once in a small asset script, or drop them; the meshes look fine without.
+- **sjeng's Suicide and Losers endgames are slow.** It switches to a proof-number search that ignores the depth limit, so a move can take tens of seconds there whatever the strength setting. The engine tests show it; a person playing those variants will feel it. A time limit per move (sjeng's `st`) is the likely fix.
 - **Engine and draws.** sjeng's handling of draw offers and the variants is older and less exercised than its standard play. The engine-vs-engine variant tests and a fake-engine GameController test cover the app's side. Engine misbehaviour is reported upstream to the sjeng package.
 - **Sandboxed helper.** The helper must be signed with `com.apple.security.inherit` and must only write inside the container. The release check in §9 runs it in the sandbox on a clean Mac.
