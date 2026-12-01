@@ -46,6 +46,11 @@ public final class ChessBoardScene {
         didSet { updateSelection() }
     }
 
+    /// Crazyhouse: the held piece picked to drop, marked with a ring on the shelf.
+    public var selectedInHand: Piece? {
+        didSet { shelf.select(selectedInHand) { [unowned self] center, kind in ring(at: center, radius: BoardLayout.selectionRadius(for: kind), color: .white, height: 0.35) } }
+    }
+
     /// Squares the selected piece can move to, marked with dots, or rings on captures.
     public var targetSquares: Set<Square> = [] {
         didSet { updateTargets() }
@@ -75,6 +80,7 @@ public final class ChessBoardScene {
     private let piecesNode = SCNNode()
     private let overlaysNode = SCNNode()
     private let notationNode = SCNNode()
+    let shelf = HandShelf()
     private var pieceNodes = [Square: PieceNode]()
     private var pieceGeometries = [Piece: SCNGeometry]()
     private var shadowGeometries = [PieceKind: SCNGeometry]()
@@ -118,6 +124,10 @@ public final class ChessBoardScene {
             node.opacity = 1
             node.position = SCNVector3(BoardLayout.center(of: square))
         }
+        shelf.update(position) { makePieceNode($0) }
+        if let held = selectedInHand, position.countInHand(held) == 0 {
+            selectedInHand = nil
+        }
         selectedSquare = selectedSquare.flatMap { position[$0] == nil ? nil : $0 }
     }
 
@@ -156,12 +166,16 @@ public final class ChessBoardScene {
                 }
             }
         case let .drop(kind, at):
-            let node = makePieceNode(Piece(position.sideToMove, kind))
-            node.position = SCNVector3(BoardLayout.center(of: at))
-            node.opacity = 0
+            // The dropped piece slides in from its place on the shelf.
+            let piece = Piece(position.sideToMove, kind)
+            let node = makePieceNode(piece)
+            node.position = SCNVector3(HandShelf.position(of: piece))
             piecesNode.addChildNode(node)
             pieceNodes[at] = node
-            animations.append((node, .fadeIn(duration: duration)))
+            shelf.pieceNode(for: piece)?.opacity = position.countInHand(piece) > 1 ? 1 : 0
+            let slide = SCNAction.move(to: SCNVector3(BoardLayout.center(of: at)), duration: duration)
+            slide.timingMode = .easeInEaseOut
+            animations.append((node, slide))
         }
 
         // Every animation of a move lasts `duration`. SceneKit only advances actions while a view
@@ -172,6 +186,16 @@ public final class ChessBoardScene {
         }
         try? await Task.sleep(for: .seconds(duration))
         show(next)
+    }
+
+    /// Crazyhouse: the held piece a hit node belongs to, if it's on the shelf.
+    public func pieceInHand(of node: SCNNode) -> Piece? {
+        shelf.piece(for: node)
+    }
+
+    /// Crazyhouse: the shelf node showing a held piece, for dragging.
+    public func handNode(for piece: Piece) -> SCNNode? {
+        shelf.pieceNode(for: piece)
     }
 
     /// The square of a piece node, or of the piece a child node belongs to.
@@ -279,6 +303,7 @@ public final class ChessBoardScene {
         root.addChildNode(ground)
 
         root.addChildNode(piecesNode)
+        root.addChildNode(shelf.node)
         root.addChildNode(overlaysNode)
         root.addChildNode(notationNode)
         root.addChildNode(camera.node)
@@ -435,11 +460,15 @@ public final class ChessBoardScene {
     }
 
     private func ring(at square: Square, radius: Float, color: NSColor, height: Float) -> SCNNode {
+        ring(at: BoardLayout.center(of: square), radius: radius, color: color, height: height)
+    }
+
+    private func ring(at center: SIMD3<Float>, radius: Float, color: NSColor, height: Float) -> SCNNode {
         let size = CGFloat(radius * 2)
         let plane = SCNPlane(width: size, height: size)
         plane.materials = [Materials.decal(ChessResources.url("MTL/Piece Selection/PieceSelection.png"), color: color)]
         let node = SCNNode(geometry: plane)
-        node.position = SCNVector3(BoardLayout.center(of: square) + SIMD3(0, height, 0))
+        node.position = SCNVector3(center + SIMD3(0, height, 0))
         node.eulerAngles.x = -.pi / 2
         return node
     }
