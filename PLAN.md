@@ -63,9 +63,13 @@ Taken from Chess.app's `MainMenu.xib`, `Board.xib` and `MBCBoardWin` actions:
 
 ### Engine (GPL v2, separate program)
 
-`Swift-System-Packages/sjeng` wraps the sjeng C sources as target `CSjeng` and builds an `sjeng` executable. Running it as its own process means stdin/stdout, `exit()` and its stack all behave as sjeng expects. Three things still need attention:
-- `include/config.h` is commented out, so `HAVE_SELECT` is undefined and `interrupt()` never polls for input. A "move now" (`?`) request wouldn't reach a thinking engine.
-- Its sources are older than Apple's copy. `search.c` (time management), `blob2.c` and `sjeng.c` differ, and the package adds an `st` command.
+`Swift-System-Packages/sjeng` wraps the sjeng C sources as target `CSjeng` and builds an `sjeng` executable. Running it as its own process means stdin/stdout, `exit()` and its stack all behave as sjeng expects.
+- Its sources match Apple's copy except in four files:
+  - `sjeng.c`: the package's `sjeng_main` rename, its `st` command, and an `sd` parsing fix. Apple's version scans the whole line, so the depth never parses.
+  - `utils.c`: the package renames `timeout` to `sjeng_timeout`.
+  - `blob2.c`: commented out, which is correct. It is a single-file build that includes every other `.c` file, and SwiftPM would compile them twice.
+  - `search.c`: Apple's newer pondering time management. This was the one file to resync.
+- `config.h` already defines `HAVE_SELECT`, so "move now" (`?`) interrupts a search.
 - It opens `sjeng.rc`, opening books (`normal.opn`…) and learning files (`*.lrn`) relative to its working directory. The app sets that directory when it launches the engine.
 
 ## 3. Architecture
@@ -97,15 +101,17 @@ swift-chess/
 │       ├── CameraRig.swift        # orbit limits from MBCMetalCamera
 │       ├── BoardInput.swift       # click, drag, hit-testing
 │       └── BoardAccessibility.swift
-├── App/                           # Xcode project: the macOS app
+├── SwiftChess.xcodeproj           # targets: SwiftChess (app), sjeng (helper)
+├── Helper/sjeng/                  # main.c + sandbox-inherit entitlements
+├── App/                           # the macOS app's sources
 │   ├── ChessApp.swift             # DocumentGroup, Settings, commands (menus)
 │   ├── GameDocument.swift         # ReferenceFileDocument: game file + PGN
 │   ├── BoardView.swift            # NSViewRepresentable around SCNView
 │   ├── NewGameSheet.swift, GameInfoSheet.swift, GameLogView.swift
 │   ├── PromotionPicker.swift, SettingsView.swift
 │   ├── FloatingBoardWindow.swift
-│   └── Info.plist, Chess.entitlements, Assets.xcassets (own icon)
-├── External/sjeng/                # git submodule, pinned tag
+│   └── SwiftChess.entitlements, Assets.xcassets (own icon)
+├── External/sjeng/                # git submodule at tag 11.2.1
 ├── Resources/                     # copied unchanged from Chess-570.1
 │   ├── Meshes/*.usdc
 │   ├── MTL/{Board,PiecesWhite,PiecesBlack,Piece PBR Maps}/*.jpg
@@ -124,18 +130,29 @@ swift-chess/
 
 ## 4. Phase A1: the sjeng helper
 
-Changes to `Swift-System-Packages/sjeng` (tag a release for this project to pin):
-1. **Resync the C sources** with Apple's Chess-570.1 `sjeng/`. Keep the `sjeng_main` rename and the `st` command.
-2. **Restore `config.h`** (`HAVE_SELECT`, `HAVE_SYS_TIME_H`, `HAVE_UNISTD_H`…, no GDBM). Check that `?` interrupts a deep search.
-3. **Replace the template test** (it expects "Hello, world!") with an executable test: launch `sjeng`, send `xboard\nnew\nsd 2\ngo\n`, and expect a `move ....` line. Add variant tests: `variant crazyhouse`, `suicide`, `losers`.
-4. **Add `COPYING` (GPL v2) and `AUTHORS`** from Apple's copy, which the package lacks.
+**Status: done (2026-11-30).**
+
+Changes to `Swift-System-Packages/sjeng`, on `main` and tagged `11.2.1`:
+1. **Fix the build with current Swift.** A module map exposes only `sjeng.h`; the generated umbrella module failed because `extvars.h` and `protos.h` don't compile on their own.
+2. **Resync `search.c`** with Apple's Chess-570.1, the only file that differed apart from the package's own changes.
+3. **Swift tools 5.9:** `sjeng` becomes an `.executableTarget`, and a `sjengTests` target is added. The old `LinuxMain.swift` and `XCTestManifests.swift` are removed.
+4. **Replace the template test** with xboard tests that launch the built `sjeng`: an opening move, a reply to a human move, an illegal move, the three variants, `?` interrupting a depth-40 search, and a clean `quit`.
+5. **Add `AUTHORS`** from Apple's copy. `LICENSE` is already the GPL v2 text, so no `COPYING` is needed.
 
 In this repo:
-- Add the sjeng repo as the `External/sjeng` submodule at that tag.
-- The Xcode project gets a **command-line tool target `sjeng`**. It compiles `External/sjeng/Sources/CSjeng/*.c` with a small `main.c` that calls `sjeng_main`.
-- A Copy Files phase puts the tool in `Contents/Helpers/sjeng` of the app. Xcode signs it with the app's team, the hardened runtime and `com.apple.security.inherit`, so it runs inside the app's sandbox the way Chess.app's helper does.
+- **Submodule:** `External/sjeng`, at tag `11.2.1`.
+- **`SwiftChess.xcodeproj`** with two targets:
+  - **`sjeng`**, a command-line tool. It compiles `External/sjeng/Sources/CSjeng/*.c` with `Helper/sjeng/main.c`, which calls `sjeng_main`. It is built `-O3` in every configuration so debug builds play at full speed, with the engine's C warnings silenced.
+  - **`SwiftChess`**, the app (`com.colemancda.chess`). An "Embed Engine Helper" Copy Files phase signs the tool on copy into `Contents/Helpers/sjeng`.
+- **Signing:**
+  - Both targets use the hardened runtime and are signed ad hoc ("Sign to Run Locally"), so anyone can build without a team. Developer ID signing belongs to the release step (§9).
+  - The helper (`com.colemancda.chess.sjeng`) has `app-sandbox` + `com.apple.security.inherit`. The app has `app-sandbox` + user-selected file read/write.
+- **App shell:** a placeholder `App/ChessApp.swift` launches the helper once at start-up, with its working directory in the container's Application Support, and shows the engine's reply. Phase A3 replaces it with `SjengEngine`.
 
-**Done when:** a built app contains a signed `Contents/Helpers/sjeng`, and the package tests pass.
+**Verified:**
+- The sjeng package tests pass (6 tests).
+- `xcodebuild -scheme SwiftChess` builds, and `codesign --verify --deep --strict` passes.
+- Running the app, the helper replies with a move from inside the sandbox; its learning files land in `~/Library/Containers/com.colemancda.chess/…/engine`.
 
 ## 5. Phase A2: ChessCore and ChessGame
 
@@ -308,7 +325,7 @@ This is the usual reading of these licences, not legal advice.
 
 | Step | Phase | Rough size | Depends on |
 |---|---|---|---|
-| 1 | A1 sjeng: resync, `config.h`, tests, tag; helper target in Xcode | S | — |
+| 1 | A1 sjeng: build fix, resync, tests, tag; helper target in Xcode (**done**) | S | — |
 | 2 | A2 ChessCore (standard chess) + perft | M | — |
 | 3 | A4 assets, MeshLibrary, Materials, a static board in a SceneKit view | S–M | — |
 | 4 | A3 ChessEngine | S | 1, 2 |
