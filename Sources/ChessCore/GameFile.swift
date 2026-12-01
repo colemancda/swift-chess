@@ -97,7 +97,7 @@ public struct GameFile: Hashable, Sendable, Codable {
         }
 
         let variantName = string("Variant")
-        let variant = Variant(rawValue: variantName) ?? .normal
+        let variant = Variant(name: variantName) ?? .normal
         guard variant.isSupported else {
             throw .unsupportedVariant(variant)
         }
@@ -108,7 +108,7 @@ public struct GameFile: Hashable, Sendable, Codable {
             .filter { !$0.isEmpty }
         var game: Game
         if moves.isEmpty, !string("Position").isEmpty {
-            game = try Game(startPosition: Position(fen: string("Position")), variant: variant)
+            game = try Game(startPosition: Position(fen: string("Position"), variant: variant), variant: variant)
         } else {
             game = try Game(variant: variant)
         }
