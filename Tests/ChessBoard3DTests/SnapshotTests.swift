@@ -9,7 +9,9 @@ import Testing
 
 /// Renders the board offscreen in each style. The images are written to
 /// `$TMPDIR/ChessBoard3DSnapshots` for a person to look at; the test checks they aren't blank.
+/// Skipped where there is no Metal device, as on some CI machines.
 @MainActor
+@Suite(.enabled(if: MTLCreateSystemDefaultDevice() != nil, "needs a Metal device"))
 struct SnapshotTests {
 
     static let directory = FileManager.default.temporaryDirectory.appendingPathComponent("ChessBoard3DSnapshots")
