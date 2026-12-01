@@ -95,30 +95,26 @@ swift-chess/
 │   ├── ChessGame/                 # Linux-ready game flow
 │   │   └── GameController.swift   # players, turns, hints, draws, resign, undo
 │   └── ChessBoard3D/              # SceneKit; the only renderer-specific module
-│       ├── MeshLibrary.swift      # loads + cleans Chess's USDC meshes
+│       ├── BoardLayout.swift, BoardStyle.swift  # Chess's units; style plists
+│       ├── MeshLibrary.swift      # Chess's USDC meshes through ModelIO
 │       ├── Materials.swift        # PBR materials from MTL/* + Styles plists
-│       ├── BoardScene.swift       # board, pieces, overlays, arrows, lights
-│       ├── PiecesInHand.swift     # Crazyhouse reserve beside the board
+│       ├── BoardScene.swift       # board, pieces, overlays, arrows, lights, animation
 │       ├── CameraRig.swift        # orbit limits from MBCMetalCamera
-│       ├── BoardInput.swift       # click, drag, hit-testing
-│       └── BoardAccessibility.swift
+│       ├── BoardPicking.swift     # piece hit tests, ray-plane squares
+│       ├── ChessBoardView.swift   # SwiftUI view: click, drag, orbit, zoom
+│       ├── PiecesInHand.swift, BoardAccessibility.swift  # steps 8 and 9
+│       └── Resources/             # copied from Chess-570.1 (see below)
 ├── SwiftChess.xcodeproj           # targets: SwiftChess (app), sjeng (helper)
 ├── Helper/sjeng/                  # main.c + sandbox-inherit entitlements
 ├── App/                           # the macOS app's sources
 │   ├── ChessApp.swift             # DocumentGroup, Settings, commands (menus)
 │   ├── GameDocument.swift         # ReferenceFileDocument: game file + PGN
-│   ├── BoardView.swift            # NSViewRepresentable around SCNView
 │   ├── NewGameSheet.swift, GameInfoSheet.swift, GameLogView.swift
 │   ├── PromotionPicker.swift, SettingsView.swift
 │   ├── FloatingBoardWindow.swift
 │   └── SwiftChess.entitlements, Assets.xcassets (own icon)
 ├── External/sjeng/                # git submodule at tag 11.2.1
-├── Resources/                     # copied unchanged from Chess-570.1
-│   ├── Meshes/*.usdc
-│   ├── MTL/{Board,PiecesWhite,PiecesBlack,Piece PBR Maps}/*.jpg
-│   ├── Styles/{Wood,Marble,Metal}/{Piece,Board}.plist
-│   ├── irradiance.png, selected_piece_texture.png, Lettering.png
-│   └── sjeng/{normal.opn,sjeng.rc}
+├── Resources/sjeng/               # normal.opn, sjeng.rc from Chess-570.1 (GPL)
 ├── LICENSE, LICENSES/, NOTICE.md  # §10
 ├── Docs/SceneKitAPIUsage.md       # what Part B must add to swift-scene
 └── Tests/  (ChessCoreTests, ChessEngineTests, ChessGameTests, ChessBoard3DTests)
@@ -214,6 +210,29 @@ In this repo:
   - Run one engine per open document, and stop it when the document closes.
 
 ## 7. Phase A4: SceneKit board
+
+**Status: done (2026-11-30), except the Crazyhouse reserve (step 8), accessibility (step 9) and floor reflections.**
+- **What it does:** `ChessBoardScene` draws Chess's board, pieces and lighting in three styles, from Chess's own meshes and textures. It shows a `Position`, animates moves, and draws the overlays: selection ring, target dots and capture rings, check ring, a last-move arrow, a pulsing hint arrow, and edge notation that follows the viewer's side. `CameraRig` orbits and zooms within Chess's limits. `ChessBoardView` is the SwiftUI view: click, drag a piece, drag elsewhere to orbit, scroll or pinch to zoom.
+- **What changed from the plan below:**
+  - **Asset location:** the assets live in `Sources/ChessBoard3D/Resources` as SwiftPM resources, not in a top-level `Resources/`. Xcode embeds them as `swift-chess_ChessBoard3D.bundle`. `LICENSES/Apple-Sample-Code.txt` carries Apple's licence text for them.
+  - **Mesh loading:** meshes are read with **ModelIO** (`MDLAsset` → `SCNGeometry(mdlMesh:)`), as Chess's own loader does. SceneKit's USD import keeps `.polygon` elements, which render but which SceneKit's hit testing skips.
+  - **Picking:** pieces are hit-tested against their meshes. Squares come from intersecting the ray with the plane y = 0, since the board mesh doesn't hit-test cleanly.
+  - **Edge notation:** cut from Chess's `MTL/Digit Grid/DigitGrid.png` atlas, not `Lettering.png`.
+  - **Selection:** the ring is `MTL/Piece Selection/PieceSelection.png`.
+  - **Arrows:** flat `SCNShape`s, not Chess's stretched arrow textures.
+  - **Contact shadows:** drawn with a generated radial gradient on Chess's shadow-disk mesh.
+  - **Animation timing:** `animate(_:)` waits for the duration rather than for SceneKit action completion, because actions only advance while a view renders.
+  - **Not yet:** `SCNFloor` reflections; the ground is Chess's `BoardShadow.jpg` plane.
+- **App:** the placeholder app is now a two-player board, with moves checked by ChessCore. It has New Game, Undo, Flip Board, style and edge-notation controls. Promotions become queens until the picker (A5). `GameController` (step 5) replaces this with real players and the engine.
+- **SceneKit inventory:** `Docs/SceneKitAPIUsage.md` lists every SceneKit, ModelIO and AppKit graphics API the module uses, for Part B.
+- **Tests:** 27 tests, about 1 s:
+  - **Meshes:** sizes match the table below, every mesh is triangles, geometry is shared.
+  - **Textures:** present for every style.
+  - **Board math:** every square round-trips through the layout.
+  - **Animation:** a move, castling, en passant and promotion each end in the right position.
+  - **Picking:** squares, pieces and the frame through an offscreen `SCNView`; the ray-plane picking inverts the projection.
+  - **Input:** clicks, drags and drops, and off-board orbiting, through the real view with synthetic mouse events.
+  - **Snapshots:** offscreen renders of each style, and of the overlays from Black's side, written to `$TMPDIR/ChessBoard3DSnapshots`.
 
 ### Meshes
 I loaded every Chess mesh with SceneKit:
@@ -342,10 +361,10 @@ This is the usual reading of these licences, not legal advice.
 |---|---|---|---|
 | 1 | A1 sjeng: build fix, resync, tests, tag; helper target in Xcode (**done**) | S | — |
 | 2 | A2 ChessCore (standard chess) + perft (**done**) | M | — |
-| 3 | A4 assets, MeshLibrary, Materials, a static board in a SceneKit view | S–M | — |
+| 3 | A4 assets, MeshLibrary, Materials, a static board in a SceneKit view (**done**) | S–M | — |
 | 4 | A3 ChessEngine (**done**) | S | 1, 2 |
 | 5 | A2 ChessGame: GameController, hints, draws, resign, undo | M | 2, 4 |
-| 6 | A4 board input, animation, overlays, arrows, camera | M | 3, 5 |
+| 6 | A4 board input, animation, overlays, arrows, camera (**done**; hooking it to `GameController` is part of step 5) | M | 3 |
 | 7 | A5 app: documents, PGN, menus, sheets, settings, game log, floating board | M–L | 5, 6 |
 | 8 | A2 + A4 variants: Crazyhouse, Suicide, Losers, reserve UI | M | 7 |
 | 9 | A4 accessibility | S–M | 6 |
