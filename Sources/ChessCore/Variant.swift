@@ -5,8 +5,19 @@ public enum Variant: String, Hashable, Sendable, Codable, CaseIterable {
     case suicide
     case losers
 
-    /// Whether ChessCore implements this variant's rules yet. Only standard chess does so far.
+    /// Whether ChessCore implements this variant's rules. All four are supported.
     public var isSupported: Bool {
-        self == .normal
+        true
+    }
+
+    /// Reads a PGN `Variant` tag or Chess's saved name, accepting common aliases.
+    public init?(name: String) {
+        switch name.lowercased() {
+        case "normal", "standard", "chess": self = .normal
+        case "crazyhouse", "zh": self = .crazyhouse
+        case "suicide", "giveaway": self = .suicide
+        case "losers", "loser": self = .losers
+        default: return nil
+        }
     }
 }
