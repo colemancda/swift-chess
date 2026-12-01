@@ -24,7 +24,13 @@ The chess rules, notation and game files are in the `ChessCore` Swift package. R
 swift test
 ```
 
-See [PLAN.md](PLAN.md) for the porting plan.
+`ChessSearch` holds SwiftEngine, a chess engine written in Swift for the iPhone build, where sjeng can't run as a separate program. To play it against sjeng, or against itself at another level, and see the score:
+
+```sh
+Scripts/engine-match.sh --games 20 swift:5 sjeng:5
+```
+
+See [PLAN.md](PLAN.md) for the porting plan, and [PLAN-iOS.md](PLAN-iOS.md) for the iPhone port.
 
 ## Licences
 
