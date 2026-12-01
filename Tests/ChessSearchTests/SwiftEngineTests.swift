@@ -8,9 +8,9 @@ import Testing
 actor EventLog {
 
     private(set) var events = [EngineEvent]()
-    private let engine: SwiftEngine
+    private let engine: any EngineConnection
 
-    init(_ engine: SwiftEngine) {
+    init(_ engine: any EngineConnection) {
         self.engine = engine
         Task { await self.listen() }
     }
@@ -21,11 +21,11 @@ actor EventLog {
         }
     }
 
-    /// Waits until an event matches, and returns it.
-    func next(timeout: Duration = .seconds(30), _ matches: @Sendable (EngineEvent) -> Bool) async throws -> EngineEvent {
+    /// Waits until an event at `start` or later matches, and returns it.
+    func next(from start: Int = 0, timeout: Duration = .seconds(30), _ matches: @Sendable (EngineEvent) -> Bool) async throws -> EngineEvent {
         let clock = ContinuousClock()
         let deadline = clock.now.advanced(by: timeout)
-        var seen = 0
+        var seen = start
         while clock.now < deadline {
             while seen < events.count {
                 let event = events[seen]
@@ -75,10 +75,11 @@ struct SwiftEngineTests {
         #expect(Position.standard.isLegal(first))
         let afterFirst = Position.standard.applyingUnchecked(first)
         let reply = afterFirst.legalMoves()[0]
+        // The answer can come at once, so look for events from this point rather than clearing.
+        let mark = await log.events.count
         await engine.send([.move(reply)])
-        _ = try await log.next { $0 == .legalMove(reply) }
-        await log.clear()
-        guard case let .move(second) = try await log.next(isMove) else { return }
+        _ = try await log.next(from: mark) { $0 == .legalMove(reply) }
+        guard case let .move(second) = try await log.next(from: mark, isMove) else { return }
         #expect(afterFirst.applyingUnchecked(reply).isLegal(second))
         await engine.stop()
     }
@@ -124,7 +125,10 @@ struct SwiftEngineTests {
         let asked = clock.now
         await engine.send([.moveNow])
         _ = try await log.next(timeout: .seconds(2), isMove)
-        #expect(clock.now - asked < .seconds(1))
+        // The search checks for a stop every 1,024 positions. Tests run in parallel in a debug
+        // build, sharing the processor with other searches, so allow more than the 100 ms the
+        // app needs.
+        #expect(clock.now - asked < .milliseconds(250))
         await engine.stop()
     }
 
@@ -179,13 +183,19 @@ struct SwiftEngineTests {
         #expect(await !log.events.contains(.pong(2)))
     }
 
-    @Test func timeFollowsChessLevels() {
-        #expect(SwiftEngine.timeLimit(forDepth: 1) == .seconds(1))
-        #expect(SwiftEngine.timeLimit(forDepth: 5) == .seconds(2))
-        #expect(SwiftEngine.timeLimit(forDepth: 10) == .seconds(64))
-        #expect(SwiftEngine.timeLimit(forDepth: 30) == .seconds(256))
-        #expect(SwiftEngine.noise(forDepth: 1) > SwiftEngine.noise(forDepth: 4))
-        #expect(SwiftEngine.noise(forDepth: 5) == 0)
+    @Test func strengthFollowsChessLevels() {
+        // Chess's thinking times, at least a second.
+        #expect(SwiftEngine.limits(forDepth: 1).time == .seconds(1))
+        #expect(SwiftEngine.limits(forDepth: 5).time == .seconds(2))
+        #expect(SwiftEngine.limits(forDepth: 10).time == .seconds(64))
+        #expect(SwiftEngine.limits(forDepth: 30).time == .seconds(256))
+        // Each level searches at least as deep as the one below, with no more noise.
+        let levels = EngineLevel.range.map { SwiftEngine.limits(forDepth: EngineLevel(clamping: $0).searchDepth) }
+        for (lower, higher) in zip(levels, levels.dropFirst()) {
+            #expect(higher.depth > lower.depth || (higher.depth == lower.depth && higher.noise < lower.noise))
+        }
+        #expect(levels[0].noise > 0)
+        #expect(levels[11].noise == 0)
     }
 }
 
@@ -260,7 +270,8 @@ struct SwiftEngineGameTests {
         await controller.start()
         try await waitUntil(timeout: .seconds(30)) { controller.state == .waitingForHuman }
         #expect(controller.game.moves.count == 1)
-        #expect(controller.hint != nil)
+        // The expected reply comes as a ponder event just after the move.
+        try await waitUntil(timeout: .seconds(5)) { controller.hint != nil }
         await controller.shutdown()
     }
 
