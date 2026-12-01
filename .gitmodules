@@ -1,0 +1,3 @@
+[submodule "External/sjeng"]
+	path = External/sjeng
+	url = https://github.com/Swift-System-Packages/sjeng.git
