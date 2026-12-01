@@ -10,14 +10,34 @@ extension Position {
     ///
     /// Castling rights whose king or rook is not on its home square are dropped, as Apple's Chess
     /// does, so a sloppy FEN can't allow an impossible castle.
-    public init(fen: String) throws(ChessError) {
+    ///
+    /// For Crazyhouse the pieces in hand follow the board in brackets, as in
+    /// `rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR[Nn] w KQkq - 0 1`, and `~` after a piece marks
+    /// it as promoted.
+    public init(fen: String, variant: Variant = .normal) throws(ChessError) {
         let fields = fen.split(whereSeparator: \.isWhitespace)
         guard fields.count >= 4, fields.count <= 6 else {
             throw .invalidFEN("expected 4 to 6 fields, found \(fields.count)")
         }
         self.init()
+        self.variant = variant
 
-        let ranks = fields[0].split(separator: "/", omittingEmptySubsequences: false)
+        var placement = fields[0]
+        if let open = placement.firstIndex(of: "[") {
+            guard placement.last == "]" else {
+                throw .invalidFEN("unclosed pieces in hand")
+            }
+            let holdings = placement[placement.index(after: open)..<placement.index(before: placement.endIndex)]
+            for character in holdings {
+                guard let piece = Piece(fenCharacter: character), piece.kind != .king else {
+                    throw .invalidFEN("unexpected piece in hand \(character)")
+                }
+                hand[piece] += 1
+            }
+            placement = placement[..<open]
+        }
+
+        let ranks = placement.split(separator: "/", omittingEmptySubsequences: false)
         guard ranks.count == 8 else {
             throw .invalidFEN("expected 8 ranks, found \(ranks.count)")
         }
@@ -27,6 +47,11 @@ extension Position {
             for character in rankText {
                 if let empty = character.wholeNumberValue, (1...8).contains(empty) {
                     file += empty
+                } else if character == "~" {
+                    guard file > 0 else {
+                        throw .invalidFEN("~ must follow a piece")
+                    }
+                    promoted |= 1 << UInt64(rank << 3 | (file - 1))
                 } else if let piece = Piece(fenCharacter: character) {
                     guard file < 8 else {
                         throw .invalidFEN("rank \(rank + 1) has more than 8 squares")
@@ -41,10 +66,13 @@ extension Position {
                 throw .invalidFEN("rank \(rank + 1) has \(file) squares")
             }
         }
-        for color in PieceColor.allCases {
-            let kings = Square.all.filter { self[$0] == Piece(color, .king) }.count
-            guard kings == 1 else {
-                throw .invalidFEN("\(color) has \(kings) kings")
+        // In Suicide the king is an ordinary piece: there may be none, or several.
+        if variant != .suicide {
+            for color in PieceColor.allCases {
+                let kings = Square.all.filter { self[$0] == Piece(color, .king) }.count
+                guard kings == 1 else {
+                    throw .invalidFEN("\(color) has \(kings) kings")
+                }
             }
         }
 
@@ -66,6 +94,7 @@ extension Position {
             }
         }
         removeImpossibleCastlingRights()
+        setVariant(variant)
 
         if fields[3] != "-" {
             guard let square = Square(fields[3]), square.rank == 2 || square.rank == 5 else {
@@ -87,9 +116,10 @@ extension Position {
             fullmoveNumber = number
         }
 
-        let opponentKing = kingSquare(of: sideToMove.opposite)!
-        guard !isAttacked(opponentKing, by: sideToMove) else {
-            throw .invalidFEN("the side not to move is in check")
+        if variant != .suicide, let opponentKing = kingSquare(of: sideToMove.opposite) {
+            guard !isAttacked(opponentKing, by: sideToMove) else {
+                throw .invalidFEN("the side not to move is in check")
+            }
         }
     }
 
@@ -105,6 +135,9 @@ extension Position {
                         empty = 0
                     }
                     text.append(piece.fenCharacter)
+                    if promoted & (1 << UInt64(rank << 3 | file)) != 0 {
+                        text += "~"
+                    }
                 } else {
                     empty += 1
                 }
@@ -115,6 +148,16 @@ extension Position {
             if rank > 0 {
                 text += "/"
             }
+        }
+        if variant == .crazyhouse {
+            text += "["
+            for color in PieceColor.allCases {
+                for kind in [PieceKind.queen, .rook, .bishop, .knight, .pawn] {
+                    let piece = Piece(color, kind)
+                    text += String(repeating: piece.fenCharacter, count: hand[piece])
+                }
+            }
+            text += "]"
         }
         text += sideToMove == .white ? " w " : " b "
 
