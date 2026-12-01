@@ -352,6 +352,17 @@ I loaded every Chess mesh with SceneKit:
 
 ## 9. Phase A6: Verification and release
 
+**Status (2026-12-01):** notices, About box and CI are done. The icon and the signed release wait on decisions and credentials only the project's owner has.
+- **Done:**
+  - **Notices:** `NOTICE.md` lists the MIT, Apple Sample Code and GPL parts file by file. `LICENSES/GPL-2.0.txt` sits beside `LICENSES/Apple-Sample-Code.txt`, and the README has a Licences section.
+  - **About box:** the standard About panel shows `App/Credits.html` (licences, the sjeng 11.2.1 source link, and that the app is not affiliated with Apple) and an `NSHumanReadableCopyright` line.
+  - **CI:** `.github/workflows/ci.yml` runs `swift test` and the app build on `macos-26`, and `swift test` in the `swift:6.2-noble` container on Linux. Snapshot tests skip where there is no Metal device. Linux has never been built here, so the first CI run is the first Linux check.
+- **Still open:**
+  - **The app's own icon.** It still has none, and Chess's can't be used.
+  - **The release build:** archive with Developer ID, notarise and staple, then check that the helper runs in the sandbox on a clean Mac. This needs the owner's team and credentials.
+  - **Manual checks** of the interactions no test reaches: menus, sheets, saving, VoiceOver.
+- **Project maintenance:** the script that generated `SwiftChess.xcodeproj` is gone, so the project is now edited in Xcode or by hand like any other.
+
 - **Unit tests** for every module. CI runs everything on macOS 15 and builds and tests `ChessCore`, `ChessEngine` and `ChessGame` on Debian 13 from the start.
 - **Manual checklist:**
   - Each player pairing, each variant and each style.
@@ -404,7 +415,7 @@ This is the usual reading of these licences, not legal advice.
 | 7 | A5 app: documents, PGN, menus, sheets, settings, game log, floating board (**done**; icon and About in A6) | M–L | 5, 6 |
 | 8 | A2 + A4 variants: Crazyhouse, Suicide, Losers, reserve UI (**done**) | M | 7 |
 | 9 | A4 accessibility (**done**) | S–M | 6 |
-| 10 | A6 verification, notices, release build | S–M | all |
+| 10 | A6 verification, notices, release build (notices, About and CI **done**; icon and signed release open) | S–M | all |
 
 Steps 1, 2 and 3 don't depend on each other and can run in parallel. Standard chess is playable end to end after step 7; steps 8 and 9 complete the feature list.
 
