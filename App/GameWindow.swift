@@ -22,7 +22,9 @@ struct GameWindow: View {
             board: session.board,
             interaction: BoardInteraction(
                 squareClicked: { square in Task { await controller.select(square) } },
-                pieceDropped: { from, to in Task { await controller.drop(from: from, to: to) } }
+                pieceDropped: { from, to in Task { await controller.drop(from: from, to: to) } },
+                inHandClicked: { piece in Task { await controller.selectInHand(piece.kind) } },
+                inHandDropped: { piece, square in Task { await controller.dropFromHand(piece.kind, at: square) } }
             )
         )
         .ignoresSafeArea()
