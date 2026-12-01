@@ -1,4 +1,4 @@
-#if canImport(SceneKit)
+#if canImport(SceneKit) && canImport(AppKit)
 import AppKit
 import ChessCore
 import SceneKit
