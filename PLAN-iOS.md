@@ -41,59 +41,61 @@ The Mac app keeps sjeng as its engine and doesn't change, apart from shared code
   - On Linux, all 112 tests pass.
 - **Building the package for iOS** needs a folder without `SwiftChess.xcodeproj`, or Xcode opens the project and lists no package schemes. CI will copy the package to build it.
 
-### I2: the Swift engine (a new `ChessSearch` target, MIT)
+### I2: the Swift engine (`ChessSearch`, MIT) — done
 
-**`SwiftEngine`**
-- An actor conforming to `EngineConnection`. It depends only on `ChessCore` and `ChessEngine`.
-- It understands the same commands `GameController` sends sjeng, and gives the same answers:
-  - `new` / `variant` / `setBoard`: reset its own `Position`, then emit `.newGame`.
-  - `force`: stop playing a side. `go`: play the side to move, then keep answering as that side.
-  - `move`: emit `.legalMove` or `.illegalMove`, as `confirm_moves` does. If the engine owns the side now to move, it starts thinking.
-  - `remove` / `undo`: take back moves from its own move list.
-  - `searchDepth`: the depth limit from `EngineLevel`.
-  - `moveNow`: stop the search and play the best move found so far.
-  - `ping`: emit `.pong`. `pondering`, `post`, `xboard` and `confirmMoves` are accepted and need no action.
-  - `quit`: emit `.exited(0)`.
-- **While and after searching**, it emits:
-  - `.evaluation` after each completed iteration;
-  - `.move` when it plays;
-  - `.ponder` with the reply the search expects, which `GameController` already shows as the hint;
-  - `.result` when its move ends the game, using ChessCore's `Outcome`.
-- **The search runs off the actor**, in a detached task with a cancellation flag, so commands are still answered while it thinks.
+`ChessSearch` is a new library target that depends only on `ChessCore` and `ChessEngine`. It holds:
 
-**The search (`Searcher`)**
-- Negamax alpha-beta with iterative deepening and a principal-variation search.
-- Quiescence search over captures, and over checks at the first quiescence ply.
-- A transposition table keyed on Zobrist hashes (new code in `ChessCore`, covering the hand counts in Crazyhouse), plus a repetition check against the game's history.
-- Move ordering: the table's move first, then captures by most valuable victim and least valuable attacker, then killer moves and the history heuristic.
-- Null-move pruning and late-move reductions, but not in Suicide or Losers, where zugzwang is common.
-- **Limits:** the depth comes from `EngineLevel.searchDepth`, plus a **time limit for each move** from `EngineLevel.approximateSeconds`, with a floor. This also avoids the sjeng problem of Suicide and Losers endgames that never finish.
-- **Variety:** at levels 1–4, a little randomness among moves of nearly equal score, so easy levels play differently each game and make human-like slips.
+- **`SwiftEngine`**: an actor that implements `EngineConnection` and answers the same `EngineCommand`s as sjeng:
+  - `new` starts a game with the engine as Black and answers `newGame`.
+  - `variant`, `setBoard`, `force`, `go`, `remove`, `undo`, `ping` and `quit` work as they do with sjeng.
+  - Each `move` gets `legalMove` or `illegalMove` once `confirmMoves` has been sent.
+  - `searchDepth` sets the depth, and `moveNow` plays the best move found so far.
+  - **While it thinks**, it sends an `evaluation` after each iteration, in pawns, like sjeng's whispers.
+  - **When it moves**, it sends the `move`, then a `ponder` with the reply it expects, which the game shows as the hint.
+  - It sends no `result`: `GameController` already decides when the game is over.
+  - The search runs on a Dispatch queue, so the actor keeps answering commands, and a cancelled search's result is dropped.
+- **`Searcher`**, the search itself:
+  - negamax alpha-beta with iterative deepening and a principal-variation search;
+  - a transposition table of 2²⁰ entries (16 MB);
+  - check extensions;
+  - null-move pruning and late-move reductions in standard chess and Crazyhouse only;
+  - killer moves and the history heuristic;
+  - draws by repetition and by the fifty-move rule.
+  - **Quiescence search** covers captures and queen promotions, and every evasion when in check. In Suicide and Losers it searches every forced capture.
+  - **`Rules`** scores the end of the game the way `Game.outcome` decides it, for each variant.
+- **`Evaluator`**, written from scratch with small formulas rather than copied tables:
+  - **standard chess:** material, piece placement, pawn structure (doubled, isolated and passed pawns), rooks on open files, the bishop pair and a pawn shield, blended from middlegame to endgame;
+  - **Crazyhouse:** pieces are worth less on the board and a little more in hand, and empty squares next to the king count against it, more so the more the opponent holds to drop;
+  - **Suicide and Losers:** less material is better.
+- **Strength:**
+  - The time limit for each move comes from the depth, using the times Apple's Chess shows for each level, with a minimum of one second.
+  - Levels 1–4 add between 80 and 20 centipawns of seeded noise to every evaluation, so they vary from game to game.
 
-**Evaluation (`Evaluator`)**, with fresh tables for each variant:
-- **Standard:**
-  - material, plus piece-square tables that blend from middlegame to endgame;
-  - pawn structure (passed, doubled and isolated pawns);
-  - mobility for the minor pieces and rooks, and a king-safety term.
-- **Crazyhouse:**
-  - pieces in hand are valued above pieces on the board;
-  - a heavier king-safety term, counting attackers that can be dropped next to the king;
-  - pawns have no file penalties.
-- **Suicide:**
-  - material counts the other way round: fewer pieces is better;
-  - mobility rewards having few moves, since every capture is forced;
-  - a win scores as mate.
-- **Losers:** like Suicide, but the king can't be given up, and the side to move wins when checkmated or when it has lost every piece but its king.
+**Added to `ChessCore`:**
+- `Position.zobristKey`, which covers pieces in hand and promoted pieces in Crazyhouse;
+- a public `applyingUnchecked(_:)` for moves taken from `legalMoves()`;
+- a `pieceCount(_:)` that doesn't allocate.
 
-**Speed**
-- Today `legalMoves()` creates a new array for every position, which a search doesn't want.
-- Add a move list with a fixed capacity, filled in place, and an `isLegal` check after each pseudo-legal move. Search with copy-make, since `Position` is a small value type.
-- Profile with Instruments. The target is about 1 million positions a second on an A-series or M-series chip in Release builds.
-- Perft stays the test that the faster generator still makes exactly the same moves.
+**Speed:** in a Release build on an Apple-silicon Mac, it searches 330,000–570,000 positions a second. That reaches depth 11 from the opening in about 2 seconds, and 8 in a busy middlegame within 4 seconds.
+- This is below the target of a million positions a second.
+- The fixed-capacity move list is moved to I3, where speed and strength are tuned together.
 
-**Done when:** `SwiftEngine` passes the same protocol tests as `FakeEngine` and the `GameController` tests run against it.
+**Tests:** 37 tests in `ChessSearchTests`.
+- **Mates:** mate in 1 and 2, seeing that it is mated, and a drop mate in Crazyhouse.
+- **Tactics:** a hanging queen and a knight fork.
+- **Game endings:** draws by repetition, avoiding stalemate, giving away the last piece in Suicide and Losers, and legal self-play in every variant.
+- **Limits:** the stop signal and the time limit.
+- **Zobrist keys.**
+- **The engine protocol**, the same checks the sjeng tests make.
+- **Whole games through `GameController`**, including a take-back, the engine as White, and engine against engine in all four variants.
+- They pass on macOS (183 tests in all), on the iPhone 18 Pro simulator (133) and on Linux (149).
 
 ### I3: strength and correctness
+
+**Speed, moved from I2**
+- A move list with a fixed capacity, filled in place, in place of the arrays `legalMoves()` creates.
+- An evaluator without temporary arrays.
+- The aim is a million positions a second in Release builds, with perft still giving the same counts.
 
 **Tests**
 - Every move from `SwiftEngine` is legal. Self-play games in all four variants end, within a move limit.
