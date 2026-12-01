@@ -22,6 +22,9 @@ struct EngineEventTests {
         ("1-0 {White mates}", .result(.whiteWins, reason: "White mates")),
         ("0-1 {Black mates}", .result(.blackWins, reason: "Black mates")),
         ("1/2-1/2 {Fifty move rule}", .result(.draw, reason: "Fifty move rule")),
+        ("tellics whisper d4 +0.25 Nf6 Nc3 e5 n: 794", .evaluation(depth: 4, score: 0.25)),
+        ("tellics whisper d12 -1.50 Qxd5", .evaluation(depth: 12, score: -1.5)),
+        ("tellics whisper", .output("tellics whisper")),
         ("Time for move : 650", .output("Time for move : 650")),
         ("move", .output("move")),
         ("move xyz", .output("move xyz")),
@@ -55,6 +58,7 @@ struct EngineCommandTests {
         (.ping(3), "ping 3\n"),
         (.pondering(true), "hard\n"),
         (.pondering(false), "easy\n"),
+        (.post, "post\n"),
         (.quit, "quit\n"),
     ])
     func text(_ command: EngineCommand, _ expected: String) {
