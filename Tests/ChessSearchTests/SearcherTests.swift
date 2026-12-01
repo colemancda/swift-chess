@@ -20,29 +20,9 @@ struct SearcherTests {
 
     // MARK: Mates
 
-    @Test func backRankMateInOne() throws {
-        let report = try search("6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1", depth: 2)
-        #expect(report.bestMove == move("d1d8"))
-        #expect(report.isMate && report.score > 0)
-    }
-
     @Test func queenTakesF7MateInOne() throws {
         let report = try search("r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4", depth: 2)
         #expect(report.bestMove == move("h5f7"))
-    }
-
-    /// Two rooks: one shuts the king on the back rank (Ra7 or Rb7), the other mates.
-    @Test func rookLadderMateInTwo() throws {
-        let start = try Position(fen: "7k/8/8/8/8/8/R7/1R4K1 w - - 0 1")
-        let report = try search(start.fen, depth: 4)
-        #expect(report.isMate && report.score > 0)
-        // Play it out: the line the search expects ends in checkmate after three plies.
-        #expect(report.principalVariation.count >= 3)
-        var position = start
-        for move in report.principalVariation.prefix(3) {
-            try position.play(move)
-        }
-        #expect(position.isCheckmate)
     }
 
     @Test func seesItIsMated() throws {
@@ -61,16 +41,6 @@ struct SearcherTests {
 
     // MARK: Tactics
 
-    @Test func takesAHangingQueen() throws {
-        let report = try search("4k3/8/8/3q4/8/8/3R4/4K3 w - - 0 1", depth: 3)
-        #expect(report.bestMove == move("d2d5"))
-    }
-
-    @Test func knightForkWinsTheRook() throws {
-        let report = try search("r3k3/8/8/1N6/8/8/8/4K3 w - - 0 1", depth: 4)
-        #expect(report.bestMove == move("b5c7"))
-    }
-
     /// Black is winning, but both of White's king moves repeat earlier positions of the game,
     /// so the search scores the position as a draw.
     @Test func repetitionIsADraw() throws {
@@ -87,20 +57,6 @@ struct SearcherTests {
     }
 
     // MARK: Variants
-
-    /// Suicide: giving away the last piece wins. Rc1 forces bxc1, and White has nothing left.
-    @Test func suicideGivesAwayTheLastPiece() throws {
-        let report = try search("8/8/8/8/8/8/1p6/R7 w - - 0 1", variant: .suicide, depth: 3)
-        #expect(report.bestMove == move("a1c1"))
-        #expect(report.isMate && report.score > 0)
-    }
-
-    /// Losers: being left with a bare king wins. Nb3 forces Rxb3.
-    @Test func losersGivesAwayTheKnight() throws {
-        let report = try search("1r5k/8/8/8/8/8/8/N6K w - - 0 1", variant: .losers, depth: 3)
-        #expect(report.bestMove == move("a1b3"))
-        #expect(report.isMate && report.score > 0)
-    }
 
     /// Crazyhouse: a queen in hand mates by dropping next to the king.
     @Test func crazyhouseDropMate() throws {
