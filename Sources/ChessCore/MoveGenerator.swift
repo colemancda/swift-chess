@@ -315,7 +315,10 @@ extension Position {
 
     // MARK: Making moves
 
-    func applyingUnchecked(_ move: Move) -> Position {
+    /// The position after a move taken from `legalMoves()`, without checking it again. Engines
+    /// use it in their search, where the check would repeat the move generation. Any other move
+    /// gives a position the rules don't allow.
+    public func applyingUnchecked(_ move: Move) -> Position {
         var next = self
         next.applyUnchecked(move)
         return next
