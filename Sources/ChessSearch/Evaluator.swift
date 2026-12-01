@@ -57,21 +57,23 @@ enum Evaluator {
         }
     }
 
+    private static let droppable: [PieceKind] = [.pawn, .knight, .bishop, .rook, .queen]
     private static let fullPhase = 24
     private static let tempo = 10
     private static let fileA: UInt64 = 0x0101_0101_0101_0101
 
     private static func standard(_ position: Position) -> Int {
         let isCrazyhouse = position.variant == .crazyhouse
-        var middlegame = [0, 0]
-        var endgame = [0, 0]
+        // One lane per side, White first. SIMD pairs live on the stack, where arrays would allocate.
+        var middlegame = SIMD2<Int>.zero
+        var endgame = SIMD2<Int>.zero
         var phase = 0
-        var pawns: [UInt64] = [0, 0]
-        var rookFiles: [UInt8] = [0, 0]
-        var bishops = [0, 0]
-        var minors = [0, 0]
-        var majors = [0, 0]
-        var kings: [Int?] = [nil, nil]
+        var pawns = SIMD2<UInt64>.zero
+        var rookFiles = SIMD2<UInt8>.zero
+        var bishops = SIMD2<Int>.zero
+        var minors = SIMD2<Int>.zero
+        var majors = SIMD2<Int>.zero
+        var kings = SIMD2<Int>(-1, -1)
 
         for index in 0..<64 {
             guard let piece = position[Square.all[index]] else { continue }
@@ -93,7 +95,7 @@ enum Evaluator {
             }
         }
 
-        if !isCrazyhouse, pawns[0] | pawns[1] == 0, majors == [0, 0], minors[0] <= 1, minors[1] <= 1 {
+        if !isCrazyhouse, pawns[0] | pawns[1] == 0, majors == .zero, minors[0] <= 1, minors[1] <= 1 {
             return 0
         }
 
@@ -120,7 +122,8 @@ enum Evaluator {
                 endgame[side] += 50
             }
 
-            if let king = kings[side] {
+            if kings[side] >= 0 {
+                let king = kings[side]
                 middlegame[side] += kingShelter(king: king, color: color, pawns: pawns[side], isCrazyhouse: isCrazyhouse)
                 if isCrazyhouse {
                     let danger = dropDanger(around: king, position: position, attacker: color.opposite)
@@ -130,7 +133,7 @@ enum Evaluator {
             }
 
             if isCrazyhouse {
-                for kind in [PieceKind.pawn, .knight, .bishop, .rook, .queen] {
+                for kind in droppable {
                     let held = position.countInHand(Piece(color, kind)) * crazyhouseValue(of: kind) * 115 / 100
                     middlegame[side] += held
                     endgame[side] += held
@@ -235,7 +238,8 @@ enum Evaluator {
     /// check. The more it holds, the worse each one is.
     private static func dropDanger(around king: Int, position: Position, attacker: PieceColor) -> Int {
         var power = 0
-        for (kind, weight) in [(PieceKind.pawn, 1), (.knight, 2), (.bishop, 2), (.rook, 2), (.queen, 4)] {
+        for kind in droppable {
+            let weight = kind == .queen ? 4 : kind == .pawn ? 1 : 2
             power += position.countInHand(Piece(attacker, kind)) * weight
         }
         let file = king & 7
