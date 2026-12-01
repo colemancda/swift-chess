@@ -88,9 +88,9 @@ swift-chess/
 │   │   ├── PGN.swift              # read and write, with Apple's tag layout
 │   │   └── GameFile.swift         # the app's own game format
 │   ├── ChessEngine/               # swift-subprocess; Linux-ready
-│   │   ├── SjengEngine.swift
+│   │   ├── SjengEngine.swift      # the engine process, commands in, events out
 │   │   ├── EngineLocator.swift
-│   │   ├── EngineProtocol.swift   # commands and output parser
+│   │   ├── EngineCommand.swift, EngineEvent.swift  # xboard commands and output parser
 │   │   └── EngineLevel.swift      # strength → `sd N` (from movesForTime)
 │   ├── ChessGame/                 # Linux-ready game flow
 │   │   └── GameController.swift   # players, turns, hints, draws, resign, undo
@@ -180,7 +180,7 @@ In this repo:
   - Turns are a state machine: `awaitingHuman`, `engineThinking`, `animating`, `gameOver`.
   - **Take back:** one ply with two humans, two plies against the engine (`remove`).
   - **Hint:** the engine's last `ponder` move, or a short search if there is none.
-  - **Offer draw:** sends `draw`; the engine accepts or declines. **Resign** ends the game with the right result.
+  - **Offer draw:** sjeng doesn't answer draw offers, so `GameController` decides. For example, it accepts only when the engine's last score shows an even position. **Resign** ends the game with the right result.
   - Computer vs Computer runs one engine for both sides, as Chess does.
 - Each file ported line by line from Apple's code starts with a header naming its Apple source (§10).
 - **Still to test:**
@@ -191,19 +191,27 @@ In this repo:
 
 ## 6. Phase A3: ChessEngine
 
-- `SjengEngine` is an actor that launches the located binary with swift-subprocess:
-  - **Working directory:** `~/Library/Containers/<bundle id>/Data/Library/Application Support/engine` (the sandbox's Application Support). On first run `normal.opn` and `sjeng.rc` are copied there, so books are found and the `.lrn` files land somewhere writable.
-  - **Pipes:** stdin is a writer; stdout is read as lines into `AsyncStream<EngineEvent>`. The parser covers the `MBCEngineCommands.l` rules: `move`, drops `P@e4`, `ponder`, `Illegal move`, `Legal move`, `pong`, `tellics set 1 Sjeng`, `1-0`, `0-1`, `1/2-1/2`. It also handles draw-offer replies.
-  - **Commands** match `MBCEngine`: `xboard`/`confirm_moves`; `new`, `variant …`, `force`, `go`, `white`/`black`, `remove`, `?`, `sd N`, `draw`, `quit`.
-- `EngineLocator` finds `Contents/Helpers/sjeng` in the app. For tests and Part B it also checks `SJENG_PATH`, `PATH` and `/usr/games/sjeng`.
-- `EngineLevel` copies `movesForTime`: levels 1–10 → depth 1–10, 11 → 20, 12 → 30. The Faster ↔ Stronger slider covers that range.
-- ChessCore checks legality and is the source of truth. An `Illegal move` from the engine counts as a bug: log it and resync with `new`, `variant`, `force` and the move list.
-- **Lifecycle:**
-  - Restart the engine and replay the game if the process exits unexpectedly.
-  - Run one engine process per open document, since sjeng is a separate process and can run several times.
-  - When a document closes, send `quit`, then terminate the process after a timeout.
+**Status: done for standard chess (2026-11-30).** Variant tests come with step 8.
 
-**Done when:** an engine-vs-engine test plays 20 plies in each variant, every move is legal according to ChessCore, and quit and restart work.
+- **`SjengEngine`** is an actor that launches sjeng with swift-subprocess 1.0.2:
+  - **Working directory:** `Application Support/<bundle id>/engine`. In the sandbox that is `~/Library/Containers/com.colemancda.chess/Data/Library/Application Support/com.colemancda.chess/engine`. `normal.opn` and `sjeng.rc` (from `Resources/sjeng/`, copied from Chess-570.1) are copied there if missing, as Chess copies them to `~/Library/Application Support/Chess`. sjeng's `.lrn` learning files land there too.
+  - **Start-up:** `start()` sends `xboard` and `confirm_moves`, as Chess does.
+  - **Commands and events:** `send(_:)` writes commands in order. Each output line arrives on `events` as an `EngineEvent`, and the stream ends with `.exited(status)`.
+  - **Stopping:** `stop()` sends `quit`, closes stdin, and terminates the process if it hasn't exited within 5 seconds.
+  - **SIGPIPE:** the app ignores it, so a write to an engine that just died fails instead of ending the app. swift-subprocess doesn't guard against it.
+- **`EngineEvent`** parses the `MBCEngineCommands.l` rules: `move` (including drops), `ponder`, `Legal move`, `Illegal move`, `pong`, `tellics set 1 Sjeng` (new game), and `1-0` / `0-1` / `1/2-1/2` with their reason. Any other line is `.output`.
+- **`EngineCommand`** covers what `MBCEngine` sends (`xboard`, `confirm_moves`, `new`, `variant`, `force`, `go`, moves, `remove`, `undo`, `?` without a newline, `sd`, `setboard`), plus `ping`, `hard`/`easy` and `quit`.
+- **sjeng has no `hint` or `draw` command.** Chess's hint is the engine's latest `ponder` move, and draw offers have to be decided by `GameController` (step 5), not the engine.
+- **`EngineLocator`** checks `SJENG_PATH` first (to try another engine build), then `Contents/Helpers/sjeng`, then `libexec/sjeng` beside the executable, then `PATH`, then `/usr/games/sjeng`.
+- **`EngineLevel`** copies `movesForTime`: levels 1–10 → depth 1–10, 11 → 20, 12 → 30. It also copies `secondsForTime`, the times Chess shows on the slider.
+- **App:** the placeholder app now runs its check through `SjengEngine`, with the book and config bundled as resources. `SwiftChess.xcodeproj` references the repository's own Swift package for `ChessEngine`.
+- **Tests:** 17 tests, about 1 s, stable over repeated runs:
+  - **Real engine:** the test target depends on the submodule's `sjeng` executable product, so `swift test` builds sjeng and runs it as a separate process. Nothing links its code.
+  - **Coverage:** an opening move; confirming and answering a human move; rejecting an illegal move; `ping`; 20 plies of engine-vs-engine play checked move by move with ChessCore; `?` interrupting a depth-30 search; quit with exit status 0; starting twice failing; and the book and config loading, then a restart in the same directory.
+- **Still for `GameController` (step 5):**
+  - ChessCore is the source of truth. An `Illegal move` from the engine counts as a bug: log it and resync with `new`, `variant`, `force` and the move list.
+  - Restart the engine and replay the game if the process exits unexpectedly.
+  - Run one engine per open document, and stop it when the document closes.
 
 ## 7. Phase A4: SceneKit board
 
@@ -335,7 +343,7 @@ This is the usual reading of these licences, not legal advice.
 | 1 | A1 sjeng: build fix, resync, tests, tag; helper target in Xcode (**done**) | S | — |
 | 2 | A2 ChessCore (standard chess) + perft (**done**) | M | — |
 | 3 | A4 assets, MeshLibrary, Materials, a static board in a SceneKit view | S–M | — |
-| 4 | A3 ChessEngine | S | 1, 2 |
+| 4 | A3 ChessEngine (**done**) | S | 1, 2 |
 | 5 | A2 ChessGame: GameController, hints, draws, resign, undo | M | 2, 4 |
 | 6 | A4 board input, animation, overlays, arrows, camera | M | 3, 5 |
 | 7 | A5 app: documents, PGN, menus, sheets, settings, game log, floating board | M–L | 5, 6 |
