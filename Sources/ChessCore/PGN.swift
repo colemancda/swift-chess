@@ -23,7 +23,7 @@ public enum PGN {
         if game.variant != .normal {
             tags.append(("Variant", game.variant.rawValue))
         }
-        if game.startPosition != .standard {
+        if game.startPosition != .start(game.variant) {
             tags.append(("SetUp", "1"))
             tags.append(("FEN", game.startPosition.fen))
         }
@@ -93,15 +93,15 @@ public enum PGN {
 
     private static func makeGame(tags: [String: String]) throws(ChessError) -> Game {
         var variant = Variant.normal
-        if let name = tags["Variant"]?.lowercased(), name != "standard", name != "chess" {
-            guard let named = Variant(rawValue: name) else {
+        if let name = tags["Variant"] {
+            guard let named = Variant(name: name) else {
                 throw .invalidPGN("unknown variant \(name)")
             }
             variant = named
         }
-        var start = Position.standard
+        var start = Position.start(variant)
         if let fen = tags["FEN"] {
-            start = try Position(fen: fen)
+            start = try Position(fen: fen, variant: variant)
         }
         var game = try Game(startPosition: start, variant: variant)
 
