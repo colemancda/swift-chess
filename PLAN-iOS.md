@@ -25,16 +25,21 @@ The Mac app keeps sjeng as its engine and doesn't change, apart from shared code
 
 ## Phases
 
-### I1: the package builds for iOS
+### I1: the package builds for iOS — done
 
 - **`Package.swift`:**
-  - Add the platform `.iOS(.v18)`, to pair with the Mac's `.macOS(.v15)`.
-  - Make the Subprocess dependency of `ChessEngine` conditional: `.when(platforms: [.macOS, .linux])`.
-- **`SjengEngine`, `EngineLocator`** and their tests go under `#if os(macOS) || os(Linux)`.
-- **Move `EngineConnection`** from `ChessGame` to `ChessEngine`, so an engine target doesn't need `ChessGame`. `ChessGame` re-exports it, and `SjengEngine`'s conformance moves with it.
-- **Done when:**
-  - `xcodebuild -scheme swift-chess-Package -destination 'generic/platform=iOS Simulator' build` builds `ChessCore`, `ChessEngine` and `ChessGame`;
-  - all 146 tests still pass on macOS, and Linux still builds.
+  - Added the platform `.iOS(.v18)`, to pair with the Mac's `.macOS(.v15)`.
+  - The Subprocess dependency of `ChessEngine`, and the sjeng executable the tests use, are now conditional: `.when(platforms: [.macOS, .linux])`.
+  - `ChessBoard3D` copies `Meshes`, `MTL`, `Styles` and `irradiance.png` one by one, not the `Resources` folder. codesign rejects a flat iOS bundle with a top-level folder called `Resources`. `ChessResources` now looks in `resourceURL` and `bundleURL`.
+- **`SjengEngine`, `EngineLocator`** and their tests are under `#if os(macOS) || os(Linux)`.
+- **`EngineConnection` moved** from `ChessGame` to `ChessEngine`, so an engine target doesn't need `ChessGame`. `SjengEngine`'s conformance moved with it. Every user already imports `ChessEngine`, so nothing needs re-exporting.
+- **The SceneKit board builds empty on iOS** until I4: the files that use AppKit (`BoardScene`, `BoardPicking`, `Materials`, `PiecesInHand`) and their tests are under `canImport(AppKit)`.
+- **Results:**
+  - The whole package and its tests build for the iOS Simulator.
+  - 96 tests pass on the iPhone 18 Pro simulator: ChessCore, the game controller, the engine protocol and the board layout.
+  - On macOS, all 146 tests pass and the app builds.
+  - On Linux, all 112 tests pass.
+- **Building the package for iOS** needs a folder without `SwiftChess.xcodeproj`, or Xcode opens the project and lists no package schemes. CI will copy the package to build it.
 
 ### I2: the Swift engine (a new `ChessSearch` target, MIT)
 
