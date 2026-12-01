@@ -1,115 +1,147 @@
 import ChessBoard3D
 import ChessCore
+import ChessEngine
+import ChessGame
 import Observation
 import SwiftUI
 
-/// Placeholder app shell: a two-player board to try the 3D board with. The engine, documents,
-/// menus and sheets come with the game controller and the app phase.
+/// Placeholder app shell: one game against sjeng on the 3D board. Documents, menus, the game log
+/// and the new-game sheet come with the app phase.
 @main
 struct ChessApp: App {
     var body: some Scene {
         WindowGroup {
-            BoardDemoView()
+            GameView()
         }
         .defaultSize(width: 1100, height: 850)
     }
 }
 
-struct BoardDemoView: View {
-    @State private var demo = BoardDemo()
+struct GameView: View {
+    @State private var session = GameSession()
 
     var body: some View {
+        let controller = session.controller
         ChessBoardView(
-            board: demo.board,
+            board: session.board,
             interaction: BoardInteraction(
-                squareClicked: { demo.click($0) },
-                pieceDropped: { demo.drop(from: $0, to: $1) }
+                squareClicked: { square in Task { await controller.select(square) } },
+                pieceDropped: { from, to in Task { await controller.drop(from: from, to: to) } }
             )
         )
         .ignoresSafeArea()
         .navigationTitle("SwiftChess")
-        .navigationSubtitle(demo.status)
-        .toolbar {
-            ToolbarItemGroup {
-                Button("New Game", systemImage: "plus") { demo.newGame() }
-                Button("Undo", systemImage: "arrow.uturn.backward") { demo.undo() }
-                    .disabled(demo.game.moves.isEmpty)
-                Button("Flip Board", systemImage: "arrow.triangle.2.circlepath") { demo.flip() }
-                Picker("Style", selection: $demo.style) {
-                    ForEach(BoardStyle.allCases, id: \.self) { style in
-                        Text(style.rawValue).tag(style)
-                    }
+        .navigationSubtitle(session.status)
+        .toolbar { toolbar }
+        .confirmationDialog(
+            "Promote to",
+            isPresented: Binding(
+                get: { controller.pendingPromotion != nil },
+                set: { if !$0 { Task { await controller.completePromotion(nil) } } }
+            )
+        ) {
+            ForEach(PieceKind.promotions, id: \.self) { kind in
+                Button(kind.name) { Task { await controller.completePromotion(kind) } }
+            }
+        }
+        .task { await controller.start() }
+        .onDisappear { Task { await controller.shutdown() } }
+    }
+
+    @ToolbarContentBuilder
+    private var toolbar: some ToolbarContent {
+        let controller = session.controller
+        ToolbarItemGroup {
+            Menu("New Game", systemImage: "plus") {
+                Button("Human vs Computer") { Task { await controller.newGame(players: .humanVsEngine) } }
+                Button("Computer vs Human") { Task { await controller.newGame(players: .engineVsHuman) } }
+                Button("Human vs Human") { Task { await controller.newGame(players: .humanVsHuman) } }
+                Button("Computer vs Computer") { Task { await controller.newGame(players: .engineVsEngine) } }
+            }
+            Button("Take Back", systemImage: "arrow.uturn.backward") { Task { await controller.takeBack() } }
+                .disabled(!controller.canTakeBack)
+            Button("Hint", systemImage: "lightbulb") { controller.showHint() }
+                .disabled(controller.hint == nil)
+            Button("Offer Draw", systemImage: "equal.circle") { Task { await controller.offerDraw() } }
+                .disabled(controller.state != .waitingForHuman)
+            Button("Resign", systemImage: "flag") { Task { await controller.resign() } }
+                .disabled(controller.game.isOver || !controller.players.hasHuman)
+            Button("Flip Board", systemImage: "arrow.triangle.2.circlepath") { session.flip() }
+            Picker("Strength", selection: Binding(
+                get: { controller.level.rawValue },
+                set: { level in Task { await controller.setLevel(EngineLevel(clamping: level)) } }
+            )) {
+                ForEach(EngineLevel.range, id: \.self) { level in
+                    Text("Level \(level)").tag(level)
                 }
-                Toggle("Edge Notation", isOn: $demo.showsEdgeNotation)
+            }
+            Picker("Style", selection: Binding(
+                get: { session.board.style },
+                set: { session.board.style = $0 }
+            )) {
+                ForEach(BoardStyle.allCases, id: \.self) { style in
+                    Text(style.rawValue).tag(style)
+                }
             }
         }
     }
 }
 
-/// Plays moves from clicks and drags on the board, checking each with ChessCore.
+/// The board and the game controller for one window.
 @MainActor
 @Observable
-final class BoardDemo {
+final class GameSession {
 
     let board: ChessBoardScene
-    private(set) var game: Game
-    private(set) var status = ""
-    private var isAnimating = false
-
-    var style: BoardStyle {
-        didSet { board.style = style }
-    }
-
-    var showsEdgeNotation = true {
-        didSet { board.showsEdgeNotation = showsEdgeNotation }
-    }
+    let controller: GameController
 
     init() {
         do {
-            game = try Game()
             board = try ChessBoardScene()
         } catch {
             fatalError("The board's resources are missing: \(error)")
         }
-        style = board.style
-        updateStatus()
+        let resources = ["normal.opn", "sjeng.rc"].compactMap {
+            Bundle.main.url(forResource: $0, withExtension: nil)
+        }
+        let file = GameFile(game: (try? Game()) ?? Self.unreachableGame(), white: .human, black: .engine)
+        controller = GameController(file: file) {
+            SjengEngine(configuration: try .standard(resources: resources))
+        }
+        controller.display = board
     }
 
-    func click(_ square: Square) {
-        guard !isAnimating, !game.isOver else { return }
-        let position = game.position
-        if let selected = board.selectedSquare, board.targetSquares.contains(square) {
-            play(move(from: selected, to: square, in: position))
-        } else if let piece = position[square], piece.color == position.sideToMove, square != board.selectedSquare {
-            board.selectedSquare = square
-            board.targetSquares = Set(position.legalMoves(from: square).map(\.to))
-        } else {
-            clearSelection()
+    private static func unreachableGame() -> Game {
+        fatalError("A standard game always starts")
+    }
+
+    var status: String {
+        let game = controller.game
+        if let problem = controller.engineProblem {
+            return problem
+        }
+        switch game.result {
+        case .whiteWins: return game.outcome == nil ? "White wins" : "Checkmate: White wins"
+        case .blackWins: return game.outcome == nil ? "Black wins" : "Checkmate: Black wins"
+        case .draw: return drawText(game.outcome)
+        case .undecided: break
+        }
+        let side = game.position.sideToMove == .white ? "White" : "Black"
+        switch controller.state {
+        case .engineThinking: return "\(side): computer thinking…"
+        case .animating: return "\(side) moved"
+        default: return game.position.isCheck ? "\(side) to move: check" : "\(side) to move"
         }
     }
 
-    func drop(from: Square, to: Square) {
-        let move = move(from: from, to: to, in: game.position)
-        guard !isAnimating, !game.isOver, game.position.isLegal(move) else {
-            board.show(game.position)
-            return
+    private func drawText(_ outcome: Outcome?) -> String {
+        switch outcome {
+        case .stalemate: "Draw: stalemate"
+        case .insufficientMaterial: "Draw: insufficient material"
+        case .fiftyMoveRule: "Draw: fifty-move rule"
+        case .threefoldRepetition: "Draw: threefold repetition"
+        default: "Draw agreed"
         }
-        play(move)
-    }
-
-    func undo() {
-        guard !isAnimating, game.undo() else { return }
-        clearSelection()
-        board.show(game.position)
-        updateMarks()
-    }
-
-    func newGame() {
-        guard !isAnimating, let fresh = try? Game() else { return }
-        game = fresh
-        clearSelection()
-        board.show(game.position)
-        updateMarks()
     }
 
     func flip() {
@@ -117,52 +149,28 @@ final class BoardDemo {
         board.camera.face(side)
         board.orientNotation(towards: side)
     }
+}
 
-    /// Promotions become queens until the promotion picker arrives.
-    private func move(from: Square, to: Square, in position: Position) -> Move {
-        .move(from: from, to: to, promotion: position.needsPromotion(from: from, to: to) ? .queen : nil)
+extension ChessBoardScene: @retroactive GameDisplay {
+
+    public func showPosition(_ position: Position) {
+        show(position)
     }
 
-    private func play(_ move: Move) {
-        guard (try? game.position.applying(move)) != nil else { return }
-        clearSelection()
-        isAnimating = true
-        Task {
-            await board.animate(move)
-            try? game.play(move)
-            isAnimating = false
-            updateMarks()
-        }
+    public func animateMove(_ move: Move) async {
+        await animate(move)
     }
+}
 
-    private func clearSelection() {
-        board.selectedSquare = nil
-        board.targetSquares = []
-    }
-
-    private func updateMarks() {
-        let position = game.position
-        board.lastMove = game.lastMove
-        board.checkSquare = position.isCheck ? position.kingSquare(of: position.sideToMove) : nil
-        updateStatus()
-    }
-
-    private func updateStatus() {
-        let position = game.position
-        let side = position.sideToMove == .white ? "White" : "Black"
-        switch game.outcome {
-        case let .checkmate(winner):
-            status = "Checkmate: \(winner == .white ? "White" : "Black") wins"
-        case .stalemate:
-            status = "Stalemate"
-        case .insufficientMaterial:
-            status = "Draw: insufficient material"
-        case .fiftyMoveRule:
-            status = "Draw: fifty-move rule"
-        case .threefoldRepetition:
-            status = "Draw: threefold repetition"
-        case nil:
-            status = position.isCheck ? "\(side) to move: check" : "\(side) to move"
+extension PieceKind {
+    var name: String {
+        switch self {
+        case .king: "King"
+        case .queen: "Queen"
+        case .bishop: "Bishop"
+        case .knight: "Knight"
+        case .rook: "Rook"
+        case .pawn: "Pawn"
         }
     }
 }
