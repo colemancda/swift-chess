@@ -20,6 +20,11 @@ let package = Package(
             name: "ChessSearch",
             targets: ["ChessSearch"]
         ),
+        // Plays SwiftEngine against sjeng or itself, to measure and tune its levels.
+        .executable(
+            name: "engine-match",
+            targets: ["EngineMatch"]
+        ),
         .library(
             name: "ChessBoard3D",
             targets: ["ChessBoard3D"]
@@ -55,6 +60,10 @@ let package = Package(
             name: "ChessSearch",
             dependencies: ["ChessCore", "ChessEngine"]
         ),
+        .executableTarget(
+            name: "EngineMatch",
+            dependencies: ["ChessCore", "ChessEngine", "ChessSearch"]
+        ),
         // Game flow: players, turns, the engine as an opponent, hints, take-backs. No UI or SceneKit.
         .target(
             name: "ChessGame",
@@ -87,7 +96,11 @@ let package = Package(
         ),
         .testTarget(
             name: "ChessSearchTests",
-            dependencies: ["ChessSearch", "ChessGame"]
+            dependencies: [
+                "ChessSearch",
+                "ChessGame",
+                .product(name: "sjeng", package: "sjeng", condition: .when(platforms: [.macOS, .linux]))
+            ]
         ),
         .testTarget(
             name: "ChessGameTests",
