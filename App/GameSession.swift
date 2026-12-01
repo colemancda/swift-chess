@@ -68,8 +68,8 @@ final class GameSession {
         await controller.shutdown()
     }
 
-    func newGame(players: Players, level: EngineLevel) async {
-        await controller.newGame(players: players, level: level)
+    func newGame(players: Players, level: EngineLevel, variant: Variant) async {
+        await controller.newGame(players: players, level: level, variant: variant)
         controller.setInfo(GameInfo.now())
         UserDefaults.standard.set(level.rawValue, forKey: SettingsKey.engineLevel)
         turnCamera(animated: true)
@@ -114,8 +114,8 @@ final class GameSession {
             return problem
         }
         switch game.result {
-        case .whiteWins: return game.outcome == nil ? "White wins" : "Checkmate: White wins"
-        case .blackWins: return game.outcome == nil ? "Black wins" : "Checkmate: Black wins"
+        case .whiteWins: return Self.winText("White", game.outcome)
+        case .blackWins: return Self.winText("Black", game.outcome)
         case .draw: return Self.drawText(game.outcome)
         case .undecided: break
         }
@@ -124,6 +124,15 @@ final class GameSession {
         case .engineThinking: return "\(side): computer thinking…"
         case .stopped: return "Starting…"
         default: return game.position.isCheck ? "\(side) to move: check" : "\(side) to move"
+        }
+    }
+
+    private static func winText(_ side: String, _ outcome: Outcome?) -> String {
+        switch outcome {
+        case .checkmate: "Checkmate: \(side) wins"
+        case .lostAllPieces: "\(side) wins by losing every piece"
+        case .stalemateWin: "\(side) wins: no moves left"
+        default: "\(side) wins"
         }
     }
 
@@ -156,6 +165,11 @@ extension GameSession: GameDisplay {
     var selectedSquare: Square? {
         get { board.selectedSquare }
         set { board.selectedSquare = newValue }
+    }
+
+    var selectedInHand: Piece? {
+        get { board.selectedInHand }
+        set { board.selectedInHand = newValue }
     }
 
     var targetSquares: Set<Square> {
