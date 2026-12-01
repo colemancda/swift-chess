@@ -55,6 +55,28 @@ public struct GameFile: Hashable, Sendable, Codable {
         return try encoder.encode(self)
     }
 
+    /// The game as PGN. Engine players are marked with `WhiteType` / `BlackType` "program"
+    /// tags, as Apple's Chess marks them.
+    public func pgn() -> String {
+        var tags = [(name: String, value: String)]()
+        if white == .engine {
+            tags.append(("WhiteType", "program"))
+        }
+        if black == .engine {
+            tags.append(("BlackType", "program"))
+        }
+        return PGN.string(for: game, additionalTags: tags)
+    }
+
+    /// Reads the first game in PGN text, with player kinds from `WhiteType` / `BlackType` tags.
+    public init(pgn text: String) throws(ChessError) {
+        let game = try PGN.game(from: text)
+        func kind(_ tag: String) -> PlayerKind {
+            text.contains("[\(tag) \"program\"]") || text.contains("[\(tag): \"program\"]") ? .engine : .human
+        }
+        self.init(game: game, white: kind("WhiteType"), black: kind("BlackType"))
+    }
+
     /// Imports a `.game` file saved by Apple's Chess.
     ///
     /// Chess stores the moves in engine notation under "Moves", one per line, and the current
