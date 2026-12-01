@@ -106,11 +106,16 @@ struct GameFileTests {
         #expect(file.game.lastMove == .move(from: Square("b7")!, to: Square("b8")!, promotion: .queen))
     }
 
-    @Test func rejectsUnsupportedChessAppVariant() {
-        let plist = chessAppPlist(["Variant": "crazyhouse", "Moves": ""])
-        #expect(throws: ChessError.unsupportedVariant(.crazyhouse)) {
-            try GameFile(chessAppGame: plist)
-        }
+    @Test func importsChessAppVariant() throws {
+        let plist = chessAppPlist(["Variant": "crazyhouse", "Moves": "e2e4\nd7d5\ne4d5\ng8f6\n"])
+        let file = try GameFile(chessAppGame: plist)
+        #expect(file.game.variant == .crazyhouse)
+        #expect(file.game.position.countInHand(Piece(.white, .pawn)) == 1)
+    }
+
+    @Test func rejectsUnknownChessAppVariantByFallingBackToNormal() throws {
+        let file = try GameFile(chessAppGame: chessAppPlist(["Variant": "bughouse", "Moves": ""]))
+        #expect(file.game.variant == .normal)
     }
 
     @Test func rejectsNonPropertyList() {
