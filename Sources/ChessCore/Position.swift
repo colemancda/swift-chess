@@ -49,8 +49,57 @@ public struct Position: Hashable, Sendable {
     /// The number of the current full move, starting at 1 and increasing after Black moves.
     public var fullmoveNumber = 1
 
+    /// The rules the position is played under.
+    public internal(set) var variant: Variant = .normal
+
+    /// Crazyhouse: the captured pieces each side can drop.
+    var hand = Hand()
+
+    /// Crazyhouse: the squares of pieces that were promoted, which go back into hand as pawns
+    /// when captured. One bit per square.
+    var promoted: UInt64 = 0
+
     /// An empty board with White to move.
     public init() {}
+
+    /// The standard starting position under a variant's rules.
+    public static func start(_ variant: Variant) -> Position {
+        var position = Position.standard
+        position.setVariant(variant)
+        return position
+    }
+
+    /// Switches the rules. Suicide has no castling and no kings to protect.
+    mutating func setVariant(_ variant: Variant) {
+        self.variant = variant
+        if variant == .suicide {
+            castlingRights = []
+        }
+        if variant != .crazyhouse {
+            hand = Hand()
+            promoted = 0
+        }
+    }
+
+    /// Crazyhouse: how many of `piece` its side holds to drop.
+    public func countInHand(_ piece: Piece) -> Int {
+        hand[piece]
+    }
+
+    /// Crazyhouse: sets how many of `piece` its side holds.
+    public mutating func setCountInHand(_ piece: Piece, _ count: Int) {
+        hand[piece] = count
+    }
+
+    /// Whether the piece on `square` was promoted from a pawn (tracked in Crazyhouse).
+    public func isPromoted(_ square: Square) -> Bool {
+        promoted & (1 << UInt64(square.index)) != 0
+    }
+
+    /// The number of `color`'s pieces on the board.
+    public func pieceCount(_ color: PieceColor) -> Int {
+        (0..<64).filter { Piece(code: board[$0])?.color == color }.count
+    }
 
     /// The standard starting position.
     public static let standard: Position = {
@@ -86,6 +135,36 @@ public struct Position: Hashable, Sendable {
             return Square(index: index)
         }
         return nil
+    }
+}
+
+/// Crazyhouse pieces in hand: six bits of count per color and droppable kind, in one word.
+struct Hand: Hashable, Sendable {
+
+    private var bits: UInt64 = 0
+
+    /// The kinds that can be held: everything but the king.
+    static let kinds: [PieceKind] = [.pawn, .knight, .bishop, .rook, .queen]
+
+    private static func shift(_ piece: Piece) -> UInt64? {
+        guard let index = kinds.firstIndex(of: piece.kind) else { return nil }
+        return UInt64((Int(piece.color.rawValue) * kinds.count + index) * 6)
+    }
+
+    subscript(piece: Piece) -> Int {
+        get {
+            guard let shift = Self.shift(piece) else { return 0 }
+            return Int((bits >> shift) & 0x3F)
+        }
+        set {
+            guard let shift = Self.shift(piece) else { return }
+            let value = UInt64(min(max(newValue, 0), 63))
+            bits = (bits & ~(0x3F << shift)) | (value << shift)
+        }
+    }
+
+    var isEmpty: Bool {
+        bits == 0
     }
 }
 
