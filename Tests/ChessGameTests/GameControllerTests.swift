@@ -246,6 +246,13 @@ struct GameControllerTests {
         #expect(s.controller.selectedSquare == nil)
     }
 
+    @Test func setsGameInfo() async throws {
+        let s = try await setup(.humanVsHuman)
+        s.controller.setInfo(GameInfo(event: "Club", white: "Ana", black: "Ben"))
+        #expect(s.controller.file.game.info.event == "Club")
+        #expect(s.controller.file.game.info.black == "Ben")
+    }
+
     @Test func savesItsSettings() async throws {
         let s = try await setup(.engineVsHuman)
         await s.controller.setLevel(EngineLevel(clamping: 7))
