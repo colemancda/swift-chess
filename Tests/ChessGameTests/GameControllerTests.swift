@@ -246,6 +246,37 @@ struct GameControllerTests {
         #expect(s.controller.selectedSquare == nil)
     }
 
+    @Test func dropsPiecesFromHandInCrazyhouse() async throws {
+        let s = try await setup(.humanVsHuman)
+        await s.controller.newGame(players: .humanVsHuman, variant: .crazyhouse)
+        #expect(s.controller.game.variant == .crazyhouse)
+        for (from, to) in [("e2", "e4"), ("d7", "d5"), ("e4", "d5"), ("g8", "f6")] {
+            await s.controller.drop(from: sq(from), to: sq(to))
+        }
+        #expect(s.controller.game.position.countInHand(Piece(.white, .pawn)) == 1)
+
+        await s.controller.selectInHand(.pawn)
+        #expect(s.display.selectedInHand == Piece(.white, .pawn))
+        #expect(s.display.targetSquares.contains(sq("e5")))
+        #expect(!s.display.targetSquares.contains(sq("e8")))
+        await s.controller.select(sq("e5"))
+        #expect(s.controller.game.lastMove == .drop(.pawn, at: sq("e5")))
+        #expect(s.display.selectedInHand == nil)
+
+        // Black has nothing in hand to pick; a drag of an absent piece changes nothing.
+        await s.controller.selectInHand(.queen)
+        #expect(s.controller.selectedInHand == nil)
+        await s.controller.dropFromHand(.queen, at: sq("a6"))
+        #expect(s.controller.game.moves.count == 5)
+    }
+
+    @Test func newGameInAVariantTellsTheEngine() async throws {
+        let s = try await setup(.humanVsEngine)
+        await s.controller.newGame(players: .humanVsEngine, variant: .suicide)
+        #expect(await s.engine.sent.contains(.variant(.suicide)))
+        #expect(s.controller.game.position.castlingRights.isEmpty)
+    }
+
     @Test func setsGameInfo() async throws {
         let s = try await setup(.humanVsHuman)
         s.controller.setInfo(GameInfo(event: "Club", white: "Ana", black: "Ben"))
