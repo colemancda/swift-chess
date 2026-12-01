@@ -12,7 +12,7 @@ extension Position {
         var text: String
         switch move {
         case let .drop(kind, at):
-            text = (kind == .pawn ? "" : String(kind.letter)) + "@" + at.name
+            text = String(kind.letter) + "@" + at.name
         case let .move(from, to, promotion):
             guard let piece = self[from] else {
                 return move.coordinate
@@ -92,7 +92,7 @@ extension Position {
         if let at = characters.firstIndex(of: "@") {
             let letter = characters[..<at]
             let kind = letter.first.flatMap { PieceKind(letter: $0) } ?? .pawn
-            guard letter.count <= 1, let square = Square(String(characters[(at + 1)...])) else {
+            guard letter.count <= 1, kind != .king, let square = Square(String(characters[(at + 1)...])) else {
                 throw .invalidSAN(san)
             }
             let drop = Move.drop(kind, at: square)
