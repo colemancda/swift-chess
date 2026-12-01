@@ -1,0 +1,348 @@
+# Plan: Port Apple Chess to Swift and SceneKit (macOS first, then Linux)
+
+Port the open-source macOS Chess app ([apple-oss-distributions/Chess](https://github.com/apple-oss-distributions/Chess), Chess-570.1) to Swift. The work comes in two parts:
+
+- **Part A, the MVP: a feature-complete macOS app.**
+  - SwiftUI and AppKit for the app, SceneKit for the 3D board.
+  - The [sjeng](https://github.com/Swift-System-Packages/sjeng) engine runs as a **separate helper process**, launched with [swift-subprocess](https://github.com/swiftlang/swift-subprocess) and spoken to over xboard on stdin/stdout. Apple's Chess.app did the same with `NSTask`.
+  - It does everything Chess.app does, except the features excluded below.
+- **Part B, after the MVP: Linux.** The same model, engine and board code runs on Linux through [swift-scene](https://github.com/PureSwift/swift-scene), once the SceneKit APIs it lacks are added there. Part A records exactly which SceneKit APIs it uses, so Part B has a precise list.
+
+**Excluded everywhere:** GameKit (online matches, achievements), SharePlay, speech (spoken moves and voice input), replay recording, the style tuner and the debug menu. Also excluded: iOS and the App Store.
+
+## 1. Feature list for the macOS MVP
+
+Taken from Chess.app's `MainMenu.xib`, `Board.xib` and `MBCBoardWin` actions:
+
+| Area | Feature | Chess.app source |
+|---|---|---|
+| **Game** | New game sheet: players (Human vs Computer, Computer vs Human, Human vs Human, Computer vs Computer), engine strength (Faster ↔ Stronger slider), variant (Normal, Crazyhouse, Suicide, Losers) | `Board.xib`, `startNewGame:`, `updatePlayers:` |
+| | Documents: New, Open, Open Recent, Close, Save, Save As, autosave and versions; own game format and PGN import/export | `MBCDocument` (`.game`, `.pgn`) |
+| | Edit Game Info: Event, City, Country, player names, saved into the PGN header | `Board.xib`, `MBCDocument pgnHeader` |
+| **Moves** | Take Back Move | `takeback:` |
+| | Resign, Offer Draw | `resign:`, Offer Draw menu item |
+| | Show Hint (the engine's ponder move, drawn as an arrow) | `showHint:`, `ponder` lexer rule |
+| | Show Last Move (arrow) | `showLastMove:` |
+| **View** | Game Log: move list in SAN with game info, beside the board | `toggleLogView:`, `MBCMoveTableView` |
+| | Edge Notation: file and rank letters on the board's frame | `toggleEdgeNotation:` |
+| | Floating board window (stays above other windows) | `toggleFloating:`, `MBCFloatingBoardWindow` |
+| | Full screen, zoom and minimise from the standard Window menu | AppKit |
+| **Board** | 3D board with orbit (drag outside the board) and zoom; turns to the side to move when two humans play | `MBCBoardMTLView`, `MBCMetalCamera` |
+| | Click-to-move and drag-to-move, legal targets highlighted, promotion choice | `MBCBoardMTLViewMouse`, `MBCInteractivePlayer` |
+| | Crazyhouse pieces in hand beside the board, dropped onto squares | `MBCBoard` drop moves, `MBCEncodeDrop` |
+| **Settings** | Board style and piece style (Wood, Marble, Metal) | Preferences panel, `MBCMetalMaterials` |
+| **Accessibility** | VoiceOver: each square is an element ("e4, white knight"), and moves are made with VoiceOver actions | `MBCBoardMTLViewAccessibility` |
+
+## 2. What the source gives us
+
+### Frontend (Apple Sample Code License, permissive; see §10)
+
+| Source | Lines | What it does | Plan |
+|---|---|---|---|
+| `MBCBoard.mm/.h`, `MBCBoardEnums.h` | ~1.6k | Position, `MBCMove`, make/unmake, drops for Crazyhouse, SAN, FEN, game-over rules for all four variants | **Port to Swift** (`ChessCore`) |
+| `MBCMoveGenerator.mm/.h` | ~620 | Legal move generation with bitboards, variant rules | **Port to Swift** (`ChessCore`) |
+| `MBCDocument.mm` | ~1k | Game file and PGN reading and writing, game info | **Port** the formats to `ChessCore`; the document plumbing goes to SwiftUI `DocumentGroup` |
+| `MBCEngine.mm/.h` | ~650 | Starts `sjeng` with `NSTask` and pipes, speaks xboard, maps levels to `sd N` | **Port** to `SjengEngine` on swift-subprocess |
+| `MBCEngineCommands.l` | 14 rules | A flex lexer for engine output | **Replace** with a Swift line parser |
+| `MBCPlayer`, `MBCInteractivePlayer`, `MBCController` (game flow parts) | ~1.1k | Turns, human input, hints, draw offers, resignation | **Port** into `GameController` |
+| `MBCMoveAnimation`, `MBCBoardAnimation`, `MBCAnimation` | ~350 | Piece slide and board-turn animations | **Replace** with `SCNAction` / `SCNTransaction` |
+| `MBCMetalCamera.mm` | ~260 | Orbit camera with limits | **Port its limits** into `CameraRig` |
+| `MBCBoardMTLViewAccessibility.mm` | ~270 | VoiceOver for the board | **Port** onto the SceneKit view |
+| `MBCMoveTableView.mm`, `MBCGameInfo.mm` | ~600 | Move list and game info display | **Replace** with SwiftUI views; port the text formatting |
+| `Resources/Meshes/*.usdc` | 7 files | Meshes for the six pieces, the board slab and the shadow disk | **Reuse as is** (§6) |
+| `Resources/MTL/**` | JPGs | PBR textures: board images and piece base colours per style; per-piece normal maps and roughness/AO maps | **Reuse** |
+| `Styles/<style>/{Piece,Board}.plist` | plists | Roughness, metalness, AO and reflectivity values per style | **Reuse** |
+| `Resources/irradiance.png`, `Textures/selected_piece_texture.png`, `Textures/Lettering.png` | PNGs | Image-based lighting, selection highlight, edge notation letters | **Reuse** |
+| `MBCRenderable.mm`, `MBCMetalMaterials.mm`, `MBCBoardCommon.h`, `MBCShadersArrow.metal`, `MBCShadersDecal.metal` | — | Mesh placement, material set-up, arrow and decal looks | **Reference only**: copy the numbers and looks |
+| `MBCBoardView*` (OpenGL), `MBCBoardMTLView*` rendering, `MBCMetalRenderer`, `MBCRenderable`, `MBCMetalMaterials`, `MBCMeshLoader`, `*.metal` | ~7k | OpenGL and Metal renderers | **Drop**: SceneKit replaces them |
+| `MBCBoardViewModels.mm`, `MBCBoardViewDraw.mm`, `MBCBoardViewTextures.mm` | — | The old OpenGL renderer, **derived from glChess (GPL)** | **Drop, and don't port** (§10) |
+| `MBCRemotePlayer`, `MBCSharePlay*.swift`, GameKit and speech code, `MBCRecordingController`, `MBCTuner`, debug menu | — | Excluded features | **Drop** |
+| `AppIcon.icon`, `Resources/Icons`, the "Chess" name, `com.apple.chess.*` type identifiers | — | Apple branding | **Don't use** (§10) |
+
+`MBCBoard.h` imports `<OpenGL/gl.h>` and `<Cocoa/Cocoa.h>`, and Part B needs Linux, so the model is ported to Swift rather than wrapped. Perft numbers check the port.
+
+### Engine (GPL v2, separate program)
+
+`Swift-System-Packages/sjeng` wraps the sjeng C sources as target `CSjeng` and builds an `sjeng` executable. Running it as its own process means stdin/stdout, `exit()` and its stack all behave as sjeng expects. Three things still need attention:
+- `include/config.h` is commented out, so `HAVE_SELECT` is undefined and `interrupt()` never polls for input. A "move now" (`?`) request wouldn't reach a thinking engine.
+- Its sources are older than Apple's copy. `search.c` (time management), `blob2.c` and `sjeng.c` differ, and the package adds an `st` command.
+- It opens `sjeng.rc`, opening books (`normal.opn`…) and learning files (`*.lrn`) relative to its working directory. The app sets that directory when it launches the engine.
+
+## 3. Architecture
+
+```
+swift-chess/
+├── Package.swift                  # local package, macOS 15+ (Linux later)
+├── Sources/
+│   ├── ChessCore/                 # pure Swift, Foundation at most; Linux-ready
+│   │   ├── Piece, Square, Move, Variant
+│   │   ├── Position.swift         # make/unmake, drops, FEN
+│   │   ├── MoveGenerator.swift    # ported from MBCMoveGenerator, all variants
+│   │   ├── SAN.swift
+│   │   ├── Game.swift             # moves, result, game info, Codable
+│   │   ├── PGN.swift              # read and write (from MBCDocument)
+│   │   └── GameFile.swift         # the app's own game format
+│   ├── ChessEngine/               # swift-subprocess; Linux-ready
+│   │   ├── SjengEngine.swift
+│   │   ├── EngineLocator.swift
+│   │   ├── EngineProtocol.swift   # commands and output parser
+│   │   └── EngineLevel.swift      # strength → `sd N` (from movesForTime)
+│   ├── ChessGame/                 # Linux-ready game flow
+│   │   └── GameController.swift   # players, turns, hints, draws, resign, undo
+│   └── ChessBoard3D/              # SceneKit; the only renderer-specific module
+│       ├── MeshLibrary.swift      # loads + cleans Chess's USDC meshes
+│       ├── Materials.swift        # PBR materials from MTL/* + Styles plists
+│       ├── BoardScene.swift       # board, pieces, overlays, arrows, lights
+│       ├── PiecesInHand.swift     # Crazyhouse reserve beside the board
+│       ├── CameraRig.swift        # orbit limits from MBCMetalCamera
+│       ├── BoardInput.swift       # click, drag, hit-testing
+│       └── BoardAccessibility.swift
+├── App/                           # Xcode project: the macOS app
+│   ├── ChessApp.swift             # DocumentGroup, Settings, commands (menus)
+│   ├── GameDocument.swift         # ReferenceFileDocument: game file + PGN
+│   ├── BoardView.swift            # NSViewRepresentable around SCNView
+│   ├── NewGameSheet.swift, GameInfoSheet.swift, GameLogView.swift
+│   ├── PromotionPicker.swift, SettingsView.swift
+│   ├── FloatingBoardWindow.swift
+│   └── Info.plist, Chess.entitlements, Assets.xcassets (own icon)
+├── External/sjeng/                # git submodule, pinned tag
+├── Resources/                     # copied unchanged from Chess-570.1
+│   ├── Meshes/*.usdc
+│   ├── MTL/{Board,PiecesWhite,PiecesBlack,Piece PBR Maps}/*.jpg
+│   ├── Styles/{Wood,Marble,Metal}/{Piece,Board}.plist
+│   ├── irradiance.png, selected_piece_texture.png, Lettering.png
+│   └── sjeng/{normal.opn,sjeng.rc}
+├── LICENSE, LICENSES/, NOTICE.md  # §10
+├── Docs/SceneKitAPIUsage.md       # what Part B must add to swift-scene
+└── Tests/  (ChessCoreTests, ChessEngineTests, ChessGameTests, ChessBoard3DTests)
+```
+
+**Rules that keep Part B cheap:**
+- `ChessCore`, `ChessEngine` and `ChessGame` import no AppKit, SwiftUI or SceneKit, and CI builds them on Linux from the start.
+- `ChessBoard3D` uses SceneKit with the `SCN` names. Every SceneKit API it calls goes into `Docs/SceneKitAPIUsage.md`, so the Linux port knows exactly what swift-scene must provide.
+- `GameController` talks to the board through a small protocol (show position, animate move, highlight squares, show arrow, ask for promotion). The board talks back through events (square clicked, piece dropped). No game logic lives in the view.
+
+## 4. Phase A1: the sjeng helper
+
+Changes to `Swift-System-Packages/sjeng` (tag a release for this project to pin):
+1. **Resync the C sources** with Apple's Chess-570.1 `sjeng/`. Keep the `sjeng_main` rename and the `st` command.
+2. **Restore `config.h`** (`HAVE_SELECT`, `HAVE_SYS_TIME_H`, `HAVE_UNISTD_H`…, no GDBM). Check that `?` interrupts a deep search.
+3. **Replace the template test** (it expects "Hello, world!") with an executable test: launch `sjeng`, send `xboard\nnew\nsd 2\ngo\n`, and expect a `move ....` line. Add variant tests: `variant crazyhouse`, `suicide`, `losers`.
+4. **Add `COPYING` (GPL v2) and `AUTHORS`** from Apple's copy, which the package lacks.
+
+In this repo:
+- Add the sjeng repo as the `External/sjeng` submodule at that tag.
+- The Xcode project gets a **command-line tool target `sjeng`**. It compiles `External/sjeng/Sources/CSjeng/*.c` with a small `main.c` that calls `sjeng_main`.
+- A Copy Files phase puts the tool in `Contents/Helpers/sjeng` of the app. Xcode signs it with the app's team, the hardened runtime and `com.apple.security.inherit`, so it runs inside the app's sandbox the way Chess.app's helper does.
+
+**Done when:** a built app contains a signed `Contents/Helpers/sjeng`, and the package tests pass.
+
+## 5. Phase A2: ChessCore and ChessGame
+
+- **Port the model:**
+  - `MBCBoardEnums` → `Piece`/`Color`/`Square`/`Variant`.
+  - `MBCMove` → `Move`, including Crazyhouse drops.
+  - `MBCMoveGenerator` → `MoveGenerator`, with the bitboards and the variant rules.
+  - `MBCBoard` → `Position` (make/unmake, castling, en passant, pieces in hand, 50-move rule, repetition) and `SAN`.
+- **Game files:**
+  - `PGN` reads and writes the same headers as `MBCDocument` (Event, Site from City/Country, Date, White, Black, Result, Variant).
+  - `GameFile` is the app's own format: JSON with the variant, the start FEN, the moves, the game info and the player settings.
+  - Chess.app's `.game` files (a property list) can be **imported**.
+- **GameController** (ported from `MBCPlayer`, `MBCInteractivePlayer` and the game flow in `MBCController`):
+  - It runs all four player pairings and owns the engine.
+  - Turns are a state machine: `awaitingHuman`, `engineThinking`, `animating`, `gameOver`.
+  - **Take back:** one ply with two humans, two plies against the engine (`remove`).
+  - **Hint:** the engine's last `ponder` move, or a short search if there is none.
+  - **Offer draw:** sends `draw`; the engine accepts or declines. **Resign** ends the game with the right result.
+  - Computer vs Computer runs one engine for both sides, as Chess does.
+- Each ported file starts with a header naming its Apple source (§10).
+- **Tests:**
+  - perft from the start position (d1–4: 20 / 400 / 8,902 / 197,281), Kiwipete, and the en passant and promotion positions.
+  - Crazyhouse drop generation, and suicide/losers forced captures.
+  - FEN, SAN and PGN round-trips, plus importing a sample Chess.app `.game` file.
+  - Game-over rules.
+  - GameController with a fake engine: undo, hint, draw, resign, and all player pairings.
+
+**Done when:** all tests pass on macOS, and CI also builds and tests these modules on Linux.
+
+## 6. Phase A3: ChessEngine
+
+- `SjengEngine` is an actor that launches the located binary with swift-subprocess:
+  - **Working directory:** `~/Library/Containers/<bundle id>/Data/Library/Application Support/engine` (the sandbox's Application Support). On first run `normal.opn` and `sjeng.rc` are copied there, so books are found and the `.lrn` files land somewhere writable.
+  - **Pipes:** stdin is a writer; stdout is read as lines into `AsyncStream<EngineEvent>`. The parser covers the `MBCEngineCommands.l` rules: `move`, drops `P@e4`, `ponder`, `Illegal move`, `Legal move`, `pong`, `tellics set 1 Sjeng`, `1-0`, `0-1`, `1/2-1/2`. It also handles draw-offer replies.
+  - **Commands** match `MBCEngine`: `xboard`/`confirm_moves`; `new`, `variant …`, `force`, `go`, `white`/`black`, `remove`, `?`, `sd N`, `draw`, `quit`.
+- `EngineLocator` finds `Contents/Helpers/sjeng` in the app. For tests and Part B it also checks `SJENG_PATH`, `PATH` and `/usr/games/sjeng`.
+- `EngineLevel` copies `movesForTime`: levels 1–10 → depth 1–10, 11 → 20, 12 → 30. The Faster ↔ Stronger slider covers that range.
+- ChessCore checks legality and is the source of truth. An `Illegal move` from the engine counts as a bug: log it and resync with `new`, `variant`, `force` and the move list.
+- **Lifecycle:**
+  - Restart the engine and replay the game if the process exits unexpectedly.
+  - Run one engine process per open document, since sjeng is a separate process and can run several times.
+  - When a document closes, send `quit`, then terminate the process after a timeout.
+
+**Done when:** an engine-vs-engine test plays 20 plies in each variant, every move is legal according to ChessCore, and quit and restart work.
+
+## 7. Phase A4: SceneKit board
+
+### Meshes
+I loaded every Chess mesh with SceneKit:
+
+| File | Mesh node | Vertices | Bounds (units) | Extra nodes to drop |
+|---|---|---|---|---|
+| `king.usdc` | `king/king` | 1,621 | r 4.06, h 21.0 | `_materials` |
+| `queen.usdc` | `queen/queen` | 1,910 | r 4.32, h 19.0 | `Camera`, `Light` |
+| `bishop.usdc` | `bishop/bishop` | 1,361 | r 3.46, h 16.2 | `_materials`, `Camera`, `Light` |
+| `knight.usdc` | `knight/knight` | 1,662 | r 3.85, h 15.3, faces +z | — |
+| `rook.usdc` | `rook/rook` | 1,148 | r 3.38, h 11.5 | `Camera` |
+| `pawn.usdc` | `pawn/pawn` | 1,315 | r 3.09, h 11.1 | `Camera`, `Light` |
+| `board.usdc` | `Board/Board` | 36 | 100 × 4 × 100, top face at y = 0 | `Camera`, `Light` |
+| `shadowDisk.usdc` | `Cylinder/Cylinder_003` | 258 | 2 × 2 × 0.1 disc in XY | `Camera`, `Light` |
+
+- Every mesh is Y-up with its origin at the centre of its base, and has position, normal and UV data.
+- `MeshLibrary` loads each file once with `SCNScene(url:)`, finds the mesh node **by name** and keeps its `SCNGeometry`.
+- White and black each get a `geometry.copy()` with their own materials; the vertex data is shared. A test checks names and bounds.
+
+### Layout (from `MBCBoardCommon.h` and `MBCRenderable.mm`)
+- `kBoardRadius = 40` gives 8 squares of 10 units, from −40 to +40. `kBorderWidthMTL = 10` adds a frame out to ±50, matching `board.usdc`.
+- The centre of a square is `x = (file − 3.5) × 10`, `z = (3.5 − rank) × 10` on y = 0. Pieces sit there unscaled.
+- The black knight and the white bishop are turned 180° about Y.
+- Crazyhouse pieces in hand stand in two rows beside each player's side of the frame, with a count label when there's more than one of a kind.
+
+### Materials and lighting
+- `lightingModel = .physicallyBased`, with maps put together as `MBCMetalMaterials.mm` does:
+  - **Base colour:** `MTL/PiecesWhite|PiecesBlack/<colour>Piece<Style>.jpg`; the board gets `MTL/Board/Board<Style>.jpg` (2048², squares and frame included).
+  - **Normal:** `MTL/Piece PBR Maps/<piece>N.jpg`.
+  - **Roughness:** `<piece>R_AO.jpg` with `textureComponents = .red`, and `intensity` 0.8 as Chess's shader scales it. **AO:** the same image with `textureComponents = .green`.
+  - **Plist values:** metalness and the roughness/AO values without a map come from `Styles/<style>/Piece.plist` and `Board.plist`.
+- **Lighting:**
+  - A directional key light with soft shadows (`shadowMode = .deferred`).
+  - `scene.lightingEnvironment.contents = irradiance.png`.
+  - Board reflections from `Board.plist`'s `Reflectivity`, through an `SCNFloor` at y = 0 under the board.
+  - A `shadowDisk` under each piece, for contact shadows.
+
+### Overlays
+- **Squares:** selection (`selected_piece_texture.png`), legal targets, the king in check, and a drag target. These are quads floated about 0.05 above y = 0.
+- **Hint and last-move arrows:** flat arrow meshes built in code, in the colours and transparency of `MBCShadersArrow.metal`. The hint arrow pulses, as Chess's does.
+- **Edge notation:** file and rank letters from `Lettering.png` on the frame, shown or hidden from the View menu.
+
+### Camera, input, animation
+- **Camera:**
+  - A pivot node with the camera at (azimuth, elevation, distance), clamped to `MBCMetalCamera.mm`'s limits.
+  - Dragging outside the board orbits; scroll or pinch zooms.
+  - With two humans, the camera turns to the side to move.
+- **Input:**
+  - `SCNView.hitTest` with category masks for pieces, the board and the reserve. A board hit's local point gives the file and rank.
+  - Click-click and drag-and-drop both work; a dragged piece follows the ray where it meets the board plane.
+  - The promotion picker is a SwiftUI popover.
+- **Animation:**
+  - A move slides the piece with `SCNAction.move(to:)` over about 0.25 s; the knight lifts in an arc.
+  - Captures fade out. Castling moves the rook, en passant removes the passed pawn, and drops come in from the reserve.
+  - After undo or opening a document, the scene is rebuilt from `Position`.
+
+### Accessibility
+- The `SCNView` exposes 64 accessibility elements, one per square. Each has a label ("e4, white knight") and a frame projected from the square's corners.
+- Pressing a square selects it, then moves to it, as `MBCBoardMTLViewAccessibility` does.
+
+**Done when:** snapshot tests render the start position in each style, input tests map known view points to the right squares, and a VoiceOver pass can play a full game.
+
+## 8. Phase A5: The macOS app
+
+- **SwiftUI `DocumentGroup`** with a `ReferenceFileDocument`:
+  - Reads and writes the app's own game type under its own type identifier.
+  - Exports the PGN format, and imports PGN and Chess.app's `.game` files.
+  - Autosave and versions, Open Recent and the window's edited state come with it.
+- **Window:** the board fills the window. An inspector holds the **Game Log** (SAN move list in two columns, game info, result) and can be shown or hidden.
+- **Menus** via `.commands`:
+  - Game: New…, Open…, Save…, Edit Game Info….
+  - Moves: Take Back Move, Resign, Offer Draw, Show Hint, Show Last Move.
+  - View: Game Log, Edge Notation, Floating Board.
+  - Window: the standard items.
+- **New game sheet:** players, strength slider, variant. A **Game Info sheet** edits Event, City, Country and player names.
+- **Settings scene:** board style and piece style.
+- **Floating board:** the board window's level is set to `.floating`, as `MBCFloatingBoardWindow` does.
+- **Status:** "White to move", "Check", "Checkmate: Black wins", "Draw offered", "Engine thinking…", shown in the window subtitle.
+- **About:** the app's name and icon, the licences and the sjeng source link (§10).
+- **App sandbox** on, with user-selected file read/write. The `sjeng` helper inherits the sandbox.
+
+## 9. Phase A6: Verification and release
+
+- **Unit tests** for every module. CI runs everything on macOS 15 and builds and tests `ChessCore`, `ChessEngine` and `ChessGame` on Debian 13 from the start.
+- **Manual checklist:**
+  - Each player pairing, each variant and each style.
+  - Castling, en passant, promotion, Crazyhouse drops, checkmate, stalemate, a draw offer, resigning, take back and hints.
+  - Save and reopen as the app's own format and as PGN; import a Chess.app `.game`.
+  - Floating board, full screen, and a game played with VoiceOver.
+- **Release build:** archive, sign with Developer ID, notarise, and staple. Check that `Contents/Helpers/sjeng` is signed and runs in the sandbox on a clean Mac.
+
+## 10. Licensing and notices
+
+The project is open source and stays MIT.
+
+| Part | Licence | What this project does |
+|---|---|---|
+| Code written for this project | **MIT** (`LICENSE`) | Normal |
+| Swift ports of Apple's Chess source (`MBCBoard`, `MBCMoveGenerator`, `MBCDocument` formats, `MBCEngine`, `MBCPlayer`, `MBCInteractivePlayer`, `MBCController` game flow, accessibility, camera limits) | **Apple Sample Code License**: you may use, modify and redistribute; it doesn't grant sublicensing, so these files stay under Apple's terms alongside MIT | Each file's header names its Apple source; `LICENSES/Apple-Sample-Code.txt` carries Apple's text |
+| Assets copied from Chess (`Resources/Meshes`, `Resources/MTL`, `Styles` plists, the PNGs) | **Apple Sample Code License** (Chess's README: everything outside `sjeng/`) | Listed in `NOTICE.md`; paths kept as in Chess-570.1 |
+| sjeng engine | **GPL v2** | A separate program, run as a helper process and spoken to over the public xboard protocol. Not linked |
+
+Rules that follow from it:
+- **No Apple branding:**
+  - The app has its own name, icon and type identifiers.
+  - Don't use Chess's icon (`AppIcon.icon`, `Resources/Icons`), "Apple Chess" in marketing, or `com.apple.chess.*` as exported types.
+  - Importing Chess.app's `.game` files is fine; declare their type as *imported*, not exported.
+  - Saying factually in `NOTICE.md` that the app is derived from Apple's Chess is fine.
+- **No glChess code.** Chess's README says some files came from glChess (GPL), with Apple holding permission to relicense them. Those are `MBCBoardViewModels.mm`, `MBCBoardViewDraw.mm` and `MBCBoardViewTextures.mm`, the old OpenGL renderer. This project doesn't port them; that permission was Apple's and doesn't pass to you.
+- **Keep the engine separate.** Nothing in the app links `CSjeng` or the sjeng package's libraries. The helper is its own target with its own `main`, and the app talks to it only through the xboard text protocol. That keeps sjeng a separate work, so the MIT frontend doesn't become GPL.
+- **GPL duties when shipping the helper:**
+  - Include `LICENSES/GPL-2.0.txt`.
+  - Make the corresponding source available: the pinned sjeng tag, linked from `NOTICE.md` and About, kept available.
+  - Add no extra restrictions on sjeng.
+- **Files:**
+  - `LICENSE` stays MIT.
+  - `LICENSES/` holds `Apple-Sample-Code.txt` and `GPL-2.0.txt`.
+  - `NOTICE.md` lists the Apple-derived sources, the copied assets with their Chess-570.1 paths, and the sjeng source URL and tag.
+  - The README has a "Licences" section pointing at these.
+
+This is the usual reading of these licences, not legal advice.
+
+## 11. Order of work (Part A)
+
+| Step | Phase | Rough size | Depends on |
+|---|---|---|---|
+| 1 | A1 sjeng: resync, `config.h`, tests, tag; helper target in Xcode | S | — |
+| 2 | A2 ChessCore (standard chess) + perft | M | — |
+| 3 | A4 assets, MeshLibrary, Materials, a static board in a SceneKit view | S–M | — |
+| 4 | A3 ChessEngine | S | 1, 2 |
+| 5 | A2 ChessGame: GameController, hints, draws, resign, undo | M | 2, 4 |
+| 6 | A4 board input, animation, overlays, arrows, camera | M | 3, 5 |
+| 7 | A5 app: documents, PGN, menus, sheets, settings, game log, floating board | M–L | 5, 6 |
+| 8 | A2 + A4 variants: Crazyhouse, Suicide, Losers, reserve UI | M | 7 |
+| 9 | A4 accessibility | S–M | 6 |
+| 10 | A6 verification, notices, release build | S–M | all |
+
+Steps 1, 2 and 3 don't depend on each other and can run in parallel. Standard chess is playable end to end after step 7; steps 8 and 9 complete the feature list.
+
+## 12. Part B (after the MVP): Linux
+
+The plan is to reuse everything except the macOS app target, and to add what's missing to swift-scene rather than working around it here.
+
+- **Already portable:** `ChessCore`, `ChessEngine` and `ChessGame`, which CI builds on Linux from Part A on.
+- **Missing in swift-scene** (from reading it on 2026-11-30); `Docs/SceneKitAPIUsage.md` keeps the full list:
+  - `hitTest` on the view.
+  - `textureComponents` on material properties.
+  - Shadow maps in the GL backend.
+  - `lightingEnvironment` (image-based lighting).
+  - `SCNFloor` reflections.
+  - An NSView-like host with accessibility.
+  - SceneKit's `SCN` names, or a thin shim mapping them to `Scene`/`Node`.
+- **What swift-scene already covers:** its `SceneGraph` (nodes, actions, PBR materials), `SceneUSD` (USDC import) and `SceneSDL` (SDL3 window) cover the rest. Its USDC reader needs checking against the mesh table in §7.
+- **App shell:** an SDL3 executable in place of SwiftUI. Menus become keyboard shortcuts and an in-scene HUD. Documents become `--open file.pgn`, with autosave to `$XDG_DATA_HOME`.
+- **Engine:** the bundled `libexec/sjeng` built from the same submodule, or Debian's `apt install sjeng` (11.2, `/usr/games/sjeng`, in Debian main through trixie and sid) as a fallback or a `.deb` dependency. Homebrew and MacPorts have no sjeng, and Buildroot has no package.
+- **Packaging:** a tarball and an optional `.deb`, with the same `LICENSES/` and `NOTICE.md`.
+
+## 13. Risks
+
+- **SceneKit is deprecated.** Apple deprecated it at WWDC 2025 in favour of RealityKit. It still works on macOS 15 and later. Keeping SceneKit inside `ChessBoard3D` behind the board protocol limits the cost of a later move, whether to RealityKit or to swift-scene on macOS too.
+- **Asset drift.** The USDC files include stray cameras and lights, and later Chess releases may rename nodes. `MeshLibrary` looks up nodes by name, and its test checks names and bounds.
+- **Normal maps.** Chess's shader uses its own tangent setup (ModelIO adds tangents in `MBCMeshLoader.mm`). If the normal maps look inverted or seamed in SceneKit, flip their green channel once in a small asset script, or drop them; the meshes look fine without.
+- **Engine and draws.** sjeng's handling of draw offers and the variants is older and less exercised than its standard play. The engine-vs-engine variant tests and a fake-engine GameController test cover the app's side. Engine misbehaviour is reported upstream to the sjeng package.
+- **Sandboxed helper.** The helper must be signed with `com.apple.security.inherit` and must only write inside the container. The release check in §9 runs it in the sandbox on a clean Mac.
