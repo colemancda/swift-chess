@@ -71,6 +71,16 @@ public final class BoardSceneView: SCNView {
 
     private var gesture: Gesture?
 
+    /// VoiceOver elements for the 64 squares, made once; their labels and frames are live.
+    lazy var accessibleSquares: [SquareAccessibilityElement] = Square.all.map {
+        SquareAccessibilityElement(square: $0, view: self)
+    }
+
+    /// VoiceOver elements for the Crazyhouse pieces that can be held.
+    lazy var accessibleHand: [InHandAccessibilityElement] = PieceColor.allCases.flatMap { color in
+        HandShelf.order.map { InHandAccessibilityElement(piece: Piece(color, $0), view: self) }
+    }
+
     /// How far the pointer must move before a press on a piece becomes a drag.
     private let dragThreshold: CGFloat = 4
 
