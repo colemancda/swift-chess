@@ -11,6 +11,7 @@
 		244667EFB6A545312A705D20 /* rcfile.c in Sources */ = {isa = PBXBuildFile; fileRef = 13E11DB388267F0D585B987D /* rcfile.c */; };
 		288AC476C6740B9D6D231ADA /* blob2.c in Sources */ = {isa = PBXBuildFile; fileRef = C7918F369909C6F614013E32 /* blob2.c */; };
 		36DCE0BB5E87063B6EEE6918 /* ChessApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A601EB46E7C80B6993D45CB /* ChessApp.swift */; };
+		3ADFE9098D240C2BA04675A9 /* normal.opn in Resources */ = {isa = PBXBuildFile; fileRef = F17426D5659E51E748B51E99 /* normal.opn */; };
 		4C939E4C8FC77687910647E3 /* proof.c in Sources */ = {isa = PBXBuildFile; fileRef = 8B55819C3B980A0DD426B4C5 /* proof.c */; };
 		51B89DE8FC7881192AD70E54 /* utils.c in Sources */ = {isa = PBXBuildFile; fileRef = 38C01A279DD84860D520D45F /* utils.c */; };
 		573D40931607941E6BF2ACA2 /* sjeng.c in Sources */ = {isa = PBXBuildFile; fileRef = CADF8EC9698BB37D743FE40F /* sjeng.c */; };
@@ -21,6 +22,7 @@
 		77DC68778A025B7CD236FF28 /* seval.c in Sources */ = {isa = PBXBuildFile; fileRef = A41C054F8AAE9355CB503F84 /* seval.c */; };
 		7A1EECE6FD63837BB43F9D35 /* learn.c in Sources */ = {isa = PBXBuildFile; fileRef = B0941C7B4F7F7619B4B59DBC /* learn.c */; };
 		7D9D1F18DD283A6B32FBF304 /* segtb.c in Sources */ = {isa = PBXBuildFile; fileRef = 5DD47946892B281B90426D46 /* segtb.c */; };
+		834A9DDADD53A28FC97C7651 /* ChessEngine in Frameworks */ = {isa = PBXBuildFile; productRef = 222ECB22FF570712D0979256 /* ChessEngine */; };
 		8D8F882388FE75CBE942E9B5 /* sjeng in Embed Engine Helper */ = {isa = PBXBuildFile; fileRef = D5EB2FBCAB3392DDD7957E7A /* sjeng */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		91D005FE125DC868C5B0A77D /* ttable.c in Sources */ = {isa = PBXBuildFile; fileRef = E267B084295C748BBA6EF01C /* ttable.c */; };
 		951497CD73C3CCA8BB09E53E /* eval.c in Sources */ = {isa = PBXBuildFile; fileRef = C9B32F8DE388AF564A4F10EC /* eval.c */; };
@@ -32,6 +34,7 @@
 		DABDD6B734FD020147395AAA /* moves.c in Sources */ = {isa = PBXBuildFile; fileRef = 6A3E4CE8FD57F054EB3426AF /* moves.c */; };
 		E5DA535A41ACE53B95EBF6BA /* crazy.c in Sources */ = {isa = PBXBuildFile; fileRef = 36638881081F6CF7F05BD474 /* crazy.c */; };
 		F049083E42FA223CA7A78F47 /* search.c in Sources */ = {isa = PBXBuildFile; fileRef = E3F7362F510E4D0FF90C615F /* search.c */; };
+		F2D30E76FF12CA90DA32EB7E /* sjeng.rc in Resources */ = {isa = PBXBuildFile; fileRef = B2CDC784D3DDBEFB34AA6BDD /* sjeng.rc */; };
 		F93A54855C27434092E361AF /* neval.c in Sources */ = {isa = PBXBuildFile; fileRef = 8E2AB77D49F856FA73F85F89 /* neval.c */; };
 /* End PBXBuildFile section */
 
@@ -64,6 +67,7 @@
 		A8566FFDC0E18AFA2E18EDAE /* see.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = see.c; sourceTree = "<group>"; };
 		B0941C7B4F7F7619B4B59DBC /* learn.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = learn.c; sourceTree = "<group>"; };
 		B1AF69DEE15882DDF01E924A /* newbook.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = newbook.c; sourceTree = "<group>"; };
+		B2CDC784D3DDBEFB34AA6BDD /* sjeng.rc */ = {isa = PBXFileReference; lastKnownFileType = text; path = sjeng.rc; sourceTree = "<group>"; };
 		C7918F369909C6F614013E32 /* blob2.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = blob2.c; sourceTree = "<group>"; };
 		C9B32F8DE388AF564A4F10EC /* eval.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = eval.c; sourceTree = "<group>"; };
 		CADF8EC9698BB37D743FE40F /* sjeng.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = sjeng.c; sourceTree = "<group>"; };
@@ -72,11 +76,12 @@
 		E3F7362F510E4D0FF90C615F /* search.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = search.c; sourceTree = "<group>"; };
 		E4B9BE662527BF09B9F72B00 /* epd.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = epd.c; sourceTree = "<group>"; };
 		EED7DDE1359A4E93BBEA34C1 /* sjeng.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = sjeng.entitlements; sourceTree = "<group>"; };
+		F17426D5659E51E748B51E99 /* normal.opn */ = {isa = PBXFileReference; lastKnownFileType = text; path = normal.opn; sourceTree = "<group>"; };
 		F883C808BF634B16CEF92983 /* SwiftChess.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = SwiftChess.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
-		5D55757ADA426B6D9DD7E9E8 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = ( ); runOnlyForDeploymentPostprocessing = 0; };
+		5D55757ADA426B6D9DD7E9E8 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (834A9DDADD53A28FC97C7651 /* ChessEngine in Frameworks */, ); runOnlyForDeploymentPostprocessing = 0; };
 		680F7BE5EEA4307B3FA729B1 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = ( ); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXFrameworksBuildPhase section */
 
@@ -85,20 +90,21 @@
 		378C8C307F96C89C70AB1AD7 /* App */ = {isa = PBXGroup; children = (1A601EB46E7C80B6993D45CB /* ChessApp.swift */, F883C808BF634B16CEF92983 /* SwiftChess.entitlements */, ); path = App; sourceTree = "<group>"; };
 		49108901BA9D37D35762520D /* Products */ = {isa = PBXGroup; children = (98F020B5F8517167D4549A62 /* SwiftChess.app */, D5EB2FBCAB3392DDD7957E7A /* sjeng */, ); name = Products; sourceTree = "<group>"; };
 		4AEE783D52D7E19765F173D5 /* CSjeng */ = {isa = PBXGroup; children = (26B1AF5D9FBF2C17D0426102 /* attacks.c */, C7918F369909C6F614013E32 /* blob2.c */, 3054201663C494CA5528BED0 /* book.c */, 36638881081F6CF7F05BD474 /* crazy.c */, 7A4C03EE89C978E1D88AE726 /* draw.c */, 72AF6E2C8B495A55B1D27056 /* ecache.c */, E4B9BE662527BF09B9F72B00 /* epd.c */, C9B32F8DE388AF564A4F10EC /* eval.c */, B0941C7B4F7F7619B4B59DBC /* learn.c */, 8E33DC8E34B95D68C359EDD4 /* leval.c */, 6A3E4CE8FD57F054EB3426AF /* moves.c */, 8E2AB77D49F856FA73F85F89 /* neval.c */, B1AF69DEE15882DDF01E924A /* newbook.c */, 45F946B9F0145116D4FA5FEC /* partner.c */, 8B55819C3B980A0DD426B4C5 /* proof.c */, 13E11DB388267F0D585B987D /* rcfile.c */, E3F7362F510E4D0FF90C615F /* search.c */, A8566FFDC0E18AFA2E18EDAE /* see.c */, 5DD47946892B281B90426D46 /* segtb.c */, A41C054F8AAE9355CB503F84 /* seval.c */, CADF8EC9698BB37D743FE40F /* sjeng.c */, E267B084295C748BBA6EF01C /* ttable.c */, 38C01A279DD84860D520D45F /* utils.c */, ); name = CSjeng; path = External/sjeng/Sources/CSjeng; sourceTree = "<group>"; };
-		CD842F8ACDA6DB0F9356BED2 = {isa = PBXGroup; children = (378C8C307F96C89C70AB1AD7 /* App */, 17B0C606FE3FFE987372BF44 /* Helper */, 4AEE783D52D7E19765F173D5 /* CSjeng */, 49108901BA9D37D35762520D /* Products */, ); sourceTree = "<group>"; };
+		CD842F8ACDA6DB0F9356BED2 = {isa = PBXGroup; children = (378C8C307F96C89C70AB1AD7 /* App */, 17B0C606FE3FFE987372BF44 /* Helper */, E500A5EEC2F4E5738763826D /* Engine Resources */, 4AEE783D52D7E19765F173D5 /* CSjeng */, 49108901BA9D37D35762520D /* Products */, ); sourceTree = "<group>"; };
+		E500A5EEC2F4E5738763826D /* Engine Resources */ = {isa = PBXGroup; children = (F17426D5659E51E748B51E99 /* normal.opn */, B2CDC784D3DDBEFB34AA6BDD /* sjeng.rc */, ); name = "Engine Resources"; path = Resources/sjeng; sourceTree = "<group>"; };
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
 		6A47DF2298A7DDCC6C3515E2 /* sjeng */ = {isa = PBXNativeTarget; buildConfigurationList = EA0E8EACED05BEE4FDD0C436 /* Build configuration list for PBXNativeTarget "sjeng" */; buildPhases = (371057D06AC50DC1441A0715 /* Sources */, 680F7BE5EEA4307B3FA729B1 /* Frameworks */, ); buildRules = ( ); dependencies = ( ); name = sjeng; productName = sjeng; productReference = D5EB2FBCAB3392DDD7957E7A /* sjeng */; productType = "com.apple.product-type.tool"; };
-		F01C2E624E08A72BC055B46F /* SwiftChess */ = {isa = PBXNativeTarget; buildConfigurationList = FF7259B0DCBBE475EAB9296F /* Build configuration list for PBXNativeTarget "SwiftChess" */; buildPhases = (3E4D6E58A4CA4BCE236645B7 /* Sources */, 5D55757ADA426B6D9DD7E9E8 /* Frameworks */, B3CD4E14560BE6FC4B5990E0 /* Resources */, FA2C2633043883692D9E227A /* Embed Engine Helper */, ); buildRules = ( ); dependencies = (C50FC9BAC91D91E7CB8AB005 /* PBXTargetDependency */, ); name = SwiftChess; productName = SwiftChess; productReference = 98F020B5F8517167D4549A62 /* SwiftChess.app */; productType = "com.apple.product-type.application"; };
+		F01C2E624E08A72BC055B46F /* SwiftChess */ = {isa = PBXNativeTarget; buildConfigurationList = FF7259B0DCBBE475EAB9296F /* Build configuration list for PBXNativeTarget "SwiftChess" */; buildPhases = (3E4D6E58A4CA4BCE236645B7 /* Sources */, 5D55757ADA426B6D9DD7E9E8 /* Frameworks */, B3CD4E14560BE6FC4B5990E0 /* Resources */, FA2C2633043883692D9E227A /* Embed Engine Helper */, ); buildRules = ( ); dependencies = (C50FC9BAC91D91E7CB8AB005 /* PBXTargetDependency */, ); name = SwiftChess; packageProductDependencies = (222ECB22FF570712D0979256 /* ChessEngine */, ); productName = SwiftChess; productReference = 98F020B5F8517167D4549A62 /* SwiftChess.app */; productType = "com.apple.product-type.application"; };
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
-		46F86FAA6BBF9AC94A7E4595 /* Project object */ = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; LastSwiftUpdateCheck = 2700; LastUpgradeCheck = 2700; }; buildConfigurationList = CE36D6306C17890370B358E3 /* Build configuration list for PBXProject "SwiftChess" */; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base, ); mainGroup = CD842F8ACDA6DB0F9356BED2; minimizedProjectReferenceProxies = 1; preferredProjectObjectVersion = 77; productRefGroup = 49108901BA9D37D35762520D /* Products */; projectDirPath = ""; projectRoot = ""; targets = (F01C2E624E08A72BC055B46F /* SwiftChess */, 6A47DF2298A7DDCC6C3515E2 /* sjeng */, ); };
+		46F86FAA6BBF9AC94A7E4595 /* Project object */ = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; LastSwiftUpdateCheck = 2700; LastUpgradeCheck = 2700; }; buildConfigurationList = CE36D6306C17890370B358E3 /* Build configuration list for PBXProject "SwiftChess" */; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base, ); mainGroup = CD842F8ACDA6DB0F9356BED2; minimizedProjectReferenceProxies = 1; packageReferences = (46FA30A769E70D527B4F7423 /* XCLocalSwiftPackageReference "." */, ); preferredProjectObjectVersion = 77; productRefGroup = 49108901BA9D37D35762520D /* Products */; projectDirPath = ""; projectRoot = ""; targets = (F01C2E624E08A72BC055B46F /* SwiftChess */, 6A47DF2298A7DDCC6C3515E2 /* sjeng */, ); };
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
-		B3CD4E14560BE6FC4B5990E0 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = ( ); runOnlyForDeploymentPostprocessing = 0; };
+		B3CD4E14560BE6FC4B5990E0 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (3ADFE9098D240C2BA04675A9 /* normal.opn in Resources */, F2D30E76FF12CA90DA32EB7E /* sjeng.rc in Resources */, ); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -124,6 +130,14 @@
 		EA0E8EACED05BEE4FDD0C436 /* Build configuration list for PBXNativeTarget "sjeng" */ = {isa = XCConfigurationList; buildConfigurations = (3CF3FF88D33FCBEB64441156 /* Debug */, 76265D4F1718938A5E0B0F7F /* Release */, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 		FF7259B0DCBBE475EAB9296F /* Build configuration list for PBXNativeTarget "SwiftChess" */ = {isa = XCConfigurationList; buildConfigurations = (F28A85BE60487DC1BDCF015E /* Debug */, A86756326B10413DEF26E20B /* Release */, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 /* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		46FA30A769E70D527B4F7423 /* XCLocalSwiftPackageReference "." */ = {isa = XCLocalSwiftPackageReference; relativePath = .; };
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		222ECB22FF570712D0979256 /* ChessEngine */ = {isa = XCSwiftPackageProductDependency; package = 46FA30A769E70D527B4F7423 /* XCLocalSwiftPackageReference "." */; productName = ChessEngine; };
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 46F86FAA6BBF9AC94A7E4595 /* Project object */;
 }
