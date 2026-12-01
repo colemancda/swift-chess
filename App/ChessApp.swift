@@ -1,176 +1,91 @@
-import ChessBoard3D
 import ChessCore
-import ChessEngine
 import ChessGame
-import Observation
 import SwiftUI
 
-/// Placeholder app shell: one game against sjeng on the 3D board. Documents, menus, the game log
-/// and the new-game sheet come with the app phase.
+/// SwiftChess: a document-based app with Chess's menus.
 @main
 struct ChessApp: App {
+
     var body: some Scene {
-        WindowGroup {
-            GameView()
+        DocumentGroup(newDocument: GameDocument()) { configuration in
+            GameWindow(document: configuration.$document)
         }
-        .defaultSize(width: 1100, height: 850)
-    }
-}
-
-struct GameView: View {
-    @State private var session = GameSession()
-
-    var body: some View {
-        let controller = session.controller
-        ChessBoardView(
-            board: session.board,
-            interaction: BoardInteraction(
-                squareClicked: { square in Task { await controller.select(square) } },
-                pieceDropped: { from, to in Task { await controller.drop(from: from, to: to) } }
-            )
-        )
-        .ignoresSafeArea()
-        .navigationTitle("SwiftChess")
-        .navigationSubtitle(session.status)
-        .toolbar { toolbar }
-        .confirmationDialog(
-            "Promote to",
-            isPresented: Binding(
-                get: { controller.pendingPromotion != nil },
-                set: { if !$0 { Task { await controller.completePromotion(nil) } } }
-            )
-        ) {
-            ForEach(PieceKind.promotions, id: \.self) { kind in
-                Button(kind.name) { Task { await controller.completePromotion(kind) } }
-            }
+        .defaultSize(width: 1200, height: 860)
+        .commands {
+            GameCommands()
         }
-        .task { await controller.start() }
-        .onDisappear { Task { await controller.shutdown() } }
-    }
 
-    @ToolbarContentBuilder
-    private var toolbar: some ToolbarContent {
-        let controller = session.controller
-        ToolbarItemGroup {
-            Menu("New Game", systemImage: "plus") {
-                Button("Human vs Computer") { Task { await controller.newGame(players: .humanVsEngine) } }
-                Button("Computer vs Human") { Task { await controller.newGame(players: .engineVsHuman) } }
-                Button("Human vs Human") { Task { await controller.newGame(players: .humanVsHuman) } }
-                Button("Computer vs Computer") { Task { await controller.newGame(players: .engineVsEngine) } }
-            }
-            Button("Take Back", systemImage: "arrow.uturn.backward") { Task { await controller.takeBack() } }
-                .disabled(!controller.canTakeBack)
-            Button("Hint", systemImage: "lightbulb") { controller.showHint() }
-                .disabled(controller.hint == nil)
-            Button("Offer Draw", systemImage: "equal.circle") { Task { await controller.offerDraw() } }
-                .disabled(controller.state != .waitingForHuman)
-            Button("Resign", systemImage: "flag") { Task { await controller.resign() } }
-                .disabled(controller.game.isOver || !controller.players.hasHuman)
-            Button("Flip Board", systemImage: "arrow.triangle.2.circlepath") { session.flip() }
-            Picker("Strength", selection: Binding(
-                get: { controller.level.rawValue },
-                set: { level in Task { await controller.setLevel(EngineLevel(clamping: level)) } }
-            )) {
-                ForEach(EngineLevel.range, id: \.self) { level in
-                    Text("Level \(level)").tag(level)
-                }
-            }
-            Picker("Style", selection: Binding(
-                get: { session.board.style },
-                set: { session.board.style = $0 }
-            )) {
-                ForEach(BoardStyle.allCases, id: \.self) { style in
-                    Text(style.rawValue).tag(style)
-                }
-            }
+        Settings {
+            SettingsView()
         }
     }
 }
 
-/// The board and the game controller for one window.
-@MainActor
-@Observable
-final class GameSession {
+/// The Game, Moves and View menu items, as in Chess's MainMenu.xib.
+struct GameCommands: Commands {
 
-    let board: ChessBoardScene
-    let controller: GameController
+    @FocusedValue(\.gameSession) private var session: GameSession?
+    @AppStorage(SettingsKey.showsEdgeNotation) private var showsEdgeNotation = true
 
-    init() {
-        do {
-            board = try ChessBoardScene()
-        } catch {
-            fatalError("The board's resources are missing: \(error)")
+    var body: some Commands {
+        CommandGroup(after: .newItem) {
+            Divider()
+            Button("New Game…") { session?.showsNewGameSheet = true }
+                .keyboardShortcut("n", modifiers: [.command, .shift])
+                .disabled(session == nil)
+            Button("Edit Game Info…") { session?.showsInfoSheet = true }
+                .keyboardShortcut("i")
+                .disabled(session == nil)
         }
-        let resources = ["normal.opn", "sjeng.rc"].compactMap {
-            Bundle.main.url(forResource: $0, withExtension: nil)
+
+        CommandGroup(replacing: .undoRedo) {
+            Button("Take Back Move") { run { await $0.controller.takeBack() } }
+                .keyboardShortcut("z")
+                .disabled(!(session?.controller.canTakeBack ?? false))
         }
-        let file = GameFile(game: (try? Game()) ?? Self.unreachableGame(), white: .human, black: .engine)
-        controller = GameController(file: file) {
-            SjengEngine(configuration: try .standard(resources: resources))
+
+        CommandMenu("Moves") {
+            Button("Take Back Move") { run { await $0.controller.takeBack() } }
+                .disabled(!(session?.controller.canTakeBack ?? false))
+            Divider()
+            Button("Show Hint") { session?.controller.showHint() }
+                .keyboardShortcut("h", modifiers: [.command, .shift])
+                .disabled(session?.controller.hint == nil)
+            Toggle("Show Last Move", isOn: Binding(
+                get: { session?.showsLastMove ?? true },
+                set: { session?.showsLastMove = $0 }
+            ))
+            .keyboardShortcut("l", modifiers: [.command, .shift])
+            .disabled(session == nil)
+            Divider()
+            Button("Offer Draw") { run { await $0.controller.offerDraw() } }
+                .disabled(session?.controller.state != .waitingForHuman)
+            Button("Resign") { run { await $0.controller.resign() } }
+                .disabled(session.map { $0.controller.game.isOver || !$0.controller.players.hasHuman } ?? true)
         }
-        controller.display = board
+
+        CommandGroup(after: .toolbar) {
+            Toggle("Game Log", isOn: Binding(
+                get: { session?.showsGameLog ?? false },
+                set: { session?.showsGameLog = $0 }
+            ))
+            .keyboardShortcut("l", modifiers: [.command, .option])
+            .disabled(session == nil)
+            Toggle("Edge Notation", isOn: $showsEdgeNotation)
+            Toggle("Floating Board", isOn: Binding(
+                get: { session?.isFloating ?? false },
+                set: { session?.isFloating = $0 }
+            ))
+            .disabled(session == nil)
+            Button("Flip Board") { session?.flip() }
+                .keyboardShortcut("f", modifiers: [.command, .option])
+                .disabled(session == nil)
+            Divider()
+        }
     }
 
-    private static func unreachableGame() -> Game {
-        fatalError("A standard game always starts")
-    }
-
-    var status: String {
-        let game = controller.game
-        if let problem = controller.engineProblem {
-            return problem
-        }
-        switch game.result {
-        case .whiteWins: return game.outcome == nil ? "White wins" : "Checkmate: White wins"
-        case .blackWins: return game.outcome == nil ? "Black wins" : "Checkmate: Black wins"
-        case .draw: return drawText(game.outcome)
-        case .undecided: break
-        }
-        let side = game.position.sideToMove == .white ? "White" : "Black"
-        switch controller.state {
-        case .engineThinking: return "\(side): computer thinking…"
-        case .animating: return "\(side) moved"
-        default: return game.position.isCheck ? "\(side) to move: check" : "\(side) to move"
-        }
-    }
-
-    private func drawText(_ outcome: Outcome?) -> String {
-        switch outcome {
-        case .stalemate: "Draw: stalemate"
-        case .insufficientMaterial: "Draw: insufficient material"
-        case .fiftyMoveRule: "Draw: fifty-move rule"
-        case .threefoldRepetition: "Draw: threefold repetition"
-        default: "Draw agreed"
-        }
-    }
-
-    func flip() {
-        let side = board.camera.facingColor.opposite
-        board.camera.face(side)
-        board.orientNotation(towards: side)
-    }
-}
-
-extension ChessBoardScene: @retroactive GameDisplay {
-
-    public func showPosition(_ position: Position) {
-        show(position)
-    }
-
-    public func animateMove(_ move: Move) async {
-        await animate(move)
-    }
-}
-
-extension PieceKind {
-    var name: String {
-        switch self {
-        case .king: "King"
-        case .queen: "Queen"
-        case .bishop: "Bishop"
-        case .knight: "Knight"
-        case .rook: "Rook"
-        case .pawn: "Pawn"
-        }
+    private func run(_ action: @escaping @MainActor (GameSession) async -> Void) {
+        guard let session else { return }
+        Task { await action(session) }
     }
 }
