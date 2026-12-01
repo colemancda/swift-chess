@@ -18,6 +18,10 @@ let package = Package(
         .library(
             name: "ChessBoard3D",
             targets: ["ChessBoard3D"]
+        ),
+        .library(
+            name: "ChessGame",
+            targets: ["ChessGame"]
         )
     ],
     dependencies: [
@@ -39,6 +43,11 @@ let package = Package(
                 .product(name: "Subprocess", package: "swift-subprocess")
             ]
         ),
+        // Game flow: players, turns, the engine as an opponent, hints, take-backs. No UI or SceneKit.
+        .target(
+            name: "ChessGame",
+            dependencies: ["ChessCore", "ChessEngine"]
+        ),
         // The 3D board, drawn with SceneKit from Apple Chess's meshes and textures. It builds empty
         // where SceneKit isn't available, until swift-scene stands in for it on Linux.
         .target(
@@ -56,6 +65,13 @@ let package = Package(
             name: "ChessEngineTests",
             dependencies: [
                 "ChessEngine",
+                .product(name: "sjeng", package: "sjeng")
+            ]
+        ),
+        .testTarget(
+            name: "ChessGameTests",
+            dependencies: [
+                "ChessGame",
                 .product(name: "sjeng", package: "sjeng")
             ]
         ),
