@@ -10,7 +10,9 @@ public protocol GameDisplay: AnyObject {
     func animateMove(_ move: Move) async
     /// The selected piece's square.
     var selectedSquare: Square? { get set }
-    /// Where the selected piece can move.
+    /// Crazyhouse: the piece selected in its side's hand, to drop.
+    var selectedInHand: Piece? { get set }
+    /// Where the selected piece can move or be dropped.
     var targetSquares: Set<Square> { get set }
     /// The last move, to mark on the board.
     var lastMove: Move? { get set }
