@@ -120,9 +120,20 @@ struct PGNTests {
         }
     }
 
-    @Test func rejectsUnsupportedVariant() {
-        #expect(throws: ChessError.unsupportedVariant(.crazyhouse)) {
-            try PGN.game(from: "[Variant \"crazyhouse\"]\n\n1. e4 *")
+    @Test func readsAndWritesVariants() throws {
+        let text = "[Variant \"crazyhouse\"]\n\n1. e4 d5 2. exd5 Nf6 3. P@e5 *"
+        let game = try PGN.game(from: text)
+        #expect(game.variant == .crazyhouse)
+        #expect(game.sanMoves.last == "P@e5")
+        let written = PGN.string(for: game)
+        #expect(written.contains("[Variant \"crazyhouse\"]"))
+        #expect(!written.contains("[FEN"))
+        #expect(try PGN.game(from: written) == game)
+    }
+
+    @Test func rejectsUnknownVariant() {
+        #expect(throws: ChessError.self) {
+            try PGN.game(from: "[Variant \"bughouse\"]\n\n1. e4 *")
         }
     }
 }
