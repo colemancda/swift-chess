@@ -11,11 +11,12 @@ struct NewGameSheet: View {
 
     @State private var players: Players
     @State private var level: Double
-    @State private var variant = Variant.normal
+    @State private var variant: Variant
 
     init(session: GameSession) {
         self.session = session
         _players = State(initialValue: session.controller.players)
+        _variant = State(initialValue: session.controller.game.variant)
         _level = State(initialValue: Double(session.controller.level.rawValue))
     }
 
@@ -50,16 +51,12 @@ struct NewGameSheet: View {
             .disabled(!players.usesEngine)
             Picker("Variant", selection: $variant) {
                 ForEach(Variant.allCases, id: \.self) { variant in
-                    Text(variant.displayName)
-                        .tag(variant)
-                        .selectionDisabled(!variant.isSupported)
+                    Text(variant.displayName).tag(variant)
                 }
             }
-            if !Variant.allCases.allSatisfy(\.isSupported) {
-                Text("Crazyhouse, Suicide and Losers are coming in a later version.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+            Text(variant.rulesSummary)
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
         .formStyle(.grouped)
         .frame(width: 440)
@@ -71,8 +68,9 @@ struct NewGameSheet: View {
                 Button("Start") {
                     let players = players
                     let level = EngineLevel(clamping: Int(level))
+                    let variant = variant
                     dismiss()
-                    Task { await session.newGame(players: players, level: level) }
+                    Task { await session.newGame(players: players, level: level, variant: variant) }
                 }
             }
         }
@@ -92,6 +90,15 @@ extension Variant {
         case .crazyhouse: "Crazyhouse"
         case .suicide: "Suicide"
         case .losers: "Losers"
+        }
+    }
+
+    var rulesSummary: String {
+        switch self {
+        case .normal: "Standard chess."
+        case .crazyhouse: "Captured pieces change sides and can be dropped back onto the board instead of moving."
+        case .suicide: "Captures are compulsory and the king is an ordinary piece. Lose all your pieces to win."
+        case .losers: "Captures are compulsory. Lose all your pieces but the king, or get checkmated, to win."
         }
     }
 }
