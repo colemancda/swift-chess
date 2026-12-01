@@ -23,6 +23,6 @@ None of Chess's glChess-derived files (`MBCBoardViewModels.mm`, `MBCBoardViewDra
 
 The chess engine is [sjeng](https://github.com/Swift-System-Packages/sjeng) 11.2 by Gian-Carlo Pascutto, based on work by Adrien Regimbald, under the GNU General Public License version 2 in [LICENSES/GPL-2.0.txt](LICENSES/GPL-2.0.txt).
 
-- **Source:** the app runs the version tagged [`11.2.2`](https://github.com/Swift-System-Packages/sjeng/tree/11.2.2), included here as the `External/sjeng` submodule. That tag is the complete source of the `sjeng` helper in the app (`Contents/Helpers/sjeng`), with `Helper/sjeng/main.c` as its entry point.
+- **Source:** the app runs the version tagged [`11.2.3`](https://github.com/Swift-System-Packages/sjeng/tree/11.2.3), included here as the `External/sjeng` submodule. That tag is the complete source of the `sjeng` helper in the app (`Contents/Helpers/sjeng`), with `Helper/sjeng/main.c` as its entry point.
 - **Data files:** `Resources/sjeng/normal.opn` and `Resources/sjeng/sjeng.rc` come from the sjeng copy in Apple's Chess-570.1 and are part of sjeng, under the same licence.
 - **A separate program:** sjeng runs as its own process, and the app talks to it only through the xboard text protocol. No SwiftChess code links sjeng's code, so the GPL covers the engine and its files, not the rest of the app.
