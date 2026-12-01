@@ -12,13 +12,21 @@ public struct BoardInteraction {
     /// A piece was dragged from one square and dropped on another. If no move follows, call
     /// `ChessBoardScene.show(_:)` with the unchanged position to put the piece back.
     public var pieceDropped: (_ from: Square, _ to: Square) -> Void
+    /// Crazyhouse: a held piece on the shelf was clicked.
+    public var inHandClicked: (Piece) -> Void
+    /// Crazyhouse: a held piece was dragged onto a square.
+    public var inHandDropped: (Piece, Square) -> Void
 
     public init(
         squareClicked: @escaping (Square) -> Void = { _ in },
-        pieceDropped: @escaping (_ from: Square, _ to: Square) -> Void = { _, _ in }
+        pieceDropped: @escaping (_ from: Square, _ to: Square) -> Void = { _, _ in },
+        inHandClicked: @escaping (Piece) -> Void = { _ in },
+        inHandDropped: @escaping (Piece, Square) -> Void = { _, _ in }
     ) {
         self.squareClicked = squareClicked
         self.pieceDropped = pieceDropped
+        self.inHandClicked = inHandClicked
+        self.inHandDropped = inHandDropped
     }
 }
 
@@ -56,6 +64,8 @@ public final class BoardSceneView: SCNView {
     private enum Gesture {
         case pending(Square, piece: Bool, start: CGPoint)
         case dragging(Square, node: SCNNode)
+        case pendingInHand(Piece, start: CGPoint)
+        case draggingInHand(Piece, node: SCNNode)
         case orbiting(last: CGPoint)
     }
 
@@ -90,6 +100,8 @@ public final class BoardSceneView: SCNView {
         switch board.hit(at: point, in: self) {
         case let .square(square):
             gesture = .pending(square, piece: board.pieceNode(at: square) != nil, start: point)
+        case let .inHand(piece):
+            gesture = .pendingInHand(piece, start: point)
         case .frame, nil:
             gesture = .orbiting(last: point)
         }
@@ -106,6 +118,12 @@ public final class BoardSceneView: SCNView {
             gesture = .orbiting(last: start)
             orbit(to: point)
         case let .dragging(_, node):
+            follow(node, to: point)
+        case let .pendingInHand(piece, start) where distance(start, point) > dragThreshold:
+            guard let node = board.handNode(for: piece) else { return }
+            gesture = .draggingInHand(piece, node: node)
+            follow(node, to: point)
+        case let .draggingInHand(_, node):
             follow(node, to: point)
         case .orbiting:
             orbit(to: point)
@@ -125,6 +143,14 @@ public final class BoardSceneView: SCNView {
                 interaction.pieceDropped(from, target)
             } else {
                 board.show(board.position)
+            }
+        case let .pendingInHand(piece, _):
+            interaction.inHandClicked(piece)
+        case let .draggingInHand(piece, _):
+            // The shelf is redrawn either way: by the move, or here if nothing is dropped.
+            board.show(board.position)
+            if let target = board.boardPoint(at: point, in: self).flatMap(BoardLayout.square(at:)) {
+                interaction.inHandDropped(piece, target)
             }
         default:
             break
