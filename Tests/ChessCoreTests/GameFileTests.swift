@@ -15,6 +15,23 @@ struct GameFileTests {
         #expect(read.version == GameFile.currentVersion)
     }
 
+    @Test func pgnRoundTripKeepsPlayerKinds() throws {
+        var game = try Game()
+        try game.play(san: "d4")
+        let file = GameFile(game: game, white: .engine, black: .human)
+        let text = file.pgn()
+        #expect(text.contains("[WhiteType \"program\"]"))
+        #expect(!text.contains("BlackType"))
+        let read = try GameFile(pgn: text)
+        #expect(read.white == .engine && read.black == .human)
+        #expect(read.game.moves == game.moves)
+    }
+
+    @Test func readsChessAppEngineTags() throws {
+        let read = try GameFile(pgn: "[BlackType: \"program\"]\n\n1. e4 *")
+        #expect(read.white == .human && read.black == .engine)
+    }
+
     @Test func rejectsNewerVersion() throws {
         var file = GameFile(game: try Game())
         file.version = GameFile.currentVersion + 1
