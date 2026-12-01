@@ -82,9 +82,11 @@ struct GameTests {
         #expect(game.moves.isEmpty)
     }
 
-    @Test func unsupportedVariant() {
-        #expect(throws: ChessError.unsupportedVariant(.crazyhouse)) {
-            try Game(variant: .crazyhouse)
+    @Test func variantGamesStartFromTheStandardPosition() throws {
+        for variant in Variant.allCases {
+            let game = try Game(variant: variant)
+            #expect(game.position.variant == variant)
+            #expect(game.position.castlingRights == (variant == .suicide ? [] : .all))
         }
     }
 
