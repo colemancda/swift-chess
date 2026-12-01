@@ -17,6 +17,10 @@ let package = Package(
             targets: ["ChessEngine"]
         ),
         .library(
+            name: "ChessSearch",
+            targets: ["ChessSearch"]
+        ),
+        .library(
             name: "ChessBoard3D",
             targets: ["ChessBoard3D"]
         ),
@@ -44,6 +48,12 @@ let package = Package(
                 "ChessCore",
                 .product(name: "Subprocess", package: "swift-subprocess", condition: .when(platforms: [.macOS, .linux]))
             ]
+        ),
+        // A chess engine in Swift that runs in the app's own process, for iOS, where sjeng can't
+        // run as a separate program. It speaks the same engine protocol as SjengEngine.
+        .target(
+            name: "ChessSearch",
+            dependencies: ["ChessCore", "ChessEngine"]
         ),
         // Game flow: players, turns, the engine as an opponent, hints, take-backs. No UI or SceneKit.
         .target(
@@ -74,6 +84,10 @@ let package = Package(
                 "ChessEngine",
                 .product(name: "sjeng", package: "sjeng", condition: .when(platforms: [.macOS, .linux]))
             ]
+        ),
+        .testTarget(
+            name: "ChessSearchTests",
+            dependencies: ["ChessSearch", "ChessGame"]
         ),
         .testTarget(
             name: "ChessGameTests",
