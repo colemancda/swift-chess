@@ -356,7 +356,11 @@ I loaded every Chess mesh with SceneKit:
 - **Done:**
   - **Notices:** `NOTICE.md` lists the MIT, Apple Sample Code and GPL parts file by file. `LICENSES/GPL-2.0.txt` sits beside `LICENSES/Apple-Sample-Code.txt`, and the README has a Licences section.
   - **About box:** the standard About panel shows `App/Credits.html` (licences, the sjeng 11.2.1 source link, and that the app is not affiliated with Apple) and an `NSHumanReadableCopyright` line.
-  - **CI:** `.github/workflows/ci.yml` runs `swift test` and the app build on `macos-26`, and `swift test` in the `swift:6.2-noble` container on Linux. Snapshot tests skip where there is no Metal device. Linux has never been built here, so the first CI run is the first Linux check.
+  - **CI:** `.github/workflows/ci.yml` runs `swift test` and the app build on `macos-26`, and `swift test` in the `swift:6.2-noble` container on Linux. Snapshot tests skip where there is no Metal device.
+  - **The first CI run failed in sjeng, so the engine moved to tag `11.2.2`:**
+    - **macOS (Xcode 26.6):** SwiftPM renames a testable executable's entry point to `<target>_main`, which for the target `sjeng` collided with the engine's own `sjeng_main`. The target is now `SjengCommand`; the product and binary are still `sjeng`.
+    - **Linux:** three macOS-only assumptions. `<machine/endian.h>` is now portable. The ndbm binary opening book is stubbed out where `ndbm.h` is missing; the text book still works. Duplicate global definitions that only macOS's linker merged are now single definitions.
+  - **Linux checked locally:** in Docker (`swift:6.4-trixie`, arm64) the whole package passes: ChessGame 26, ChessEngine 18 (real sjeng games and the variant self-play), ChessCore 64, and ChessBoard3D's 4 non-SceneKit tests.
 - **Still open:**
   - **The app's own icon.** It still has none, and Chess's can't be used.
   - **The release build:** archive with Developer ID, notarise and staple, then check that the helper runs in the sandbox on a clean Mac. This needs the owner's team and credentials.
