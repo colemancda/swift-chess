@@ -31,6 +31,8 @@ public enum EngineCommand: Hashable, Sendable {
     case ping(Int)
     /// Turns thinking on the opponent's time on (`hard`) or off (`easy`).
     case pondering(Bool)
+    /// Turns on search reports, which sjeng prints as `tellics whisper` lines with its evaluation.
+    case post
     /// Ends the engine process.
     case quit
 
@@ -51,6 +53,7 @@ public enum EngineCommand: Hashable, Sendable {
         case let .setBoard(fen): "setboard \(fen)\n"
         case let .ping(number): "ping \(number)\n"
         case let .pondering(enabled): enabled ? "hard\n" : "easy\n"
+        case .post: "post\n"
         case .quit: "quit\n"
         }
     }
