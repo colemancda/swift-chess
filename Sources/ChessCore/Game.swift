@@ -32,7 +32,7 @@ public struct GameInfo: Hashable, Sendable, Codable {
 /// A game: its starting position, the moves played and its result.
 public struct Game: Hashable, Sendable {
 
-    /// The rule set. Only `.normal` is supported so far.
+    /// The rule set.
     public let variant: Variant
 
     /// The position before the first move.
@@ -55,9 +55,13 @@ public struct Game: Hashable, Sendable {
         guard variant.isSupported else {
             throw .unsupportedVariant(variant)
         }
+        var start = startPosition
+        if start.variant != variant {
+            start.setVariant(variant)
+        }
         self.variant = variant
-        self.startPosition = startPosition
-        self.positions = [startPosition]
+        self.startPosition = start
+        self.positions = [start]
         self.info = info
     }
 
@@ -107,11 +111,36 @@ public struct Game: Hashable, Sendable {
     /// Why the rules end the game in the current position, if they do.
     public var outcome: Outcome? {
         let position = self.position
-        if position.legalMoves().isEmpty {
-            return position.isCheck ? .checkmate(winner: position.sideToMove.opposite) : .stalemate
-        }
-        if position.hasInsufficientMaterial {
-            return .insufficientMaterial
+        let toMove = position.sideToMove
+        let noMoves = position.legalMoves().isEmpty
+        switch variant {
+        case .normal, .crazyhouse:
+            if noMoves {
+                return position.isCheck ? .checkmate(winner: toMove.opposite) : .stalemate
+            }
+            if variant == .normal, position.hasInsufficientMaterial {
+                return .insufficientMaterial
+            }
+        case .losers:
+            // The side reduced to its bare king, mated or stalemated wins, as in Chess's outcome.
+            for color in [toMove, toMove.opposite] where position.pieceCount(color) == 1 {
+                return .lostAllPieces(winner: color)
+            }
+            if noMoves {
+                return position.isCheck ? .checkmate(winner: toMove) : .stalemateWin(winner: toMove)
+            }
+        case .suicide:
+            for color in [toMove, toMove.opposite] where position.pieceCount(color) == 0 {
+                return .lostAllPieces(winner: color)
+            }
+            if noMoves {
+                let mine = position.pieceCount(toMove)
+                let theirs = position.pieceCount(toMove.opposite)
+                if mine == theirs {
+                    return .stalemate
+                }
+                return .stalemateWin(winner: mine < theirs ? toMove : toMove.opposite)
+            }
         }
         if position.halfmoveClock >= 100 {
             return .fiftyMoveRule
@@ -148,7 +177,7 @@ extension Game: Codable {
         let variant = try container.decode(Variant.self, forKey: .variant)
         let fen = try container.decode(String.self, forKey: .startPosition)
         let moves = try container.decode([Move].self, forKey: .moves)
-        try self.init(startPosition: Position(fen: fen), variant: variant)
+        try self.init(startPosition: Position(fen: fen, variant: variant), variant: variant)
         info = try container.decode(GameInfo.self, forKey: .info)
         for move in moves {
             try play(move)
