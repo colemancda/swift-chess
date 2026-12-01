@@ -101,6 +101,18 @@ final class GameSession {
         face(side, animated: animated)
     }
 
+    /// Tells VoiceOver what just happened on the board, such as the computer's reply.
+    private func announce(_ text: String) {
+        NSAccessibility.post(
+            element: window ?? NSApp as Any,
+            notification: .announcementRequested,
+            userInfo: [
+                .announcement: text,
+                .priority: NSAccessibilityPriorityLevel.high.rawValue,
+            ]
+        )
+    }
+
     private func face(_ side: PieceColor, animated: Bool) {
         board.camera.face(side, duration: animated ? 0.6 : 0)
         board.orientNotation(towards: side)
@@ -156,6 +168,7 @@ extension GameSession: GameDisplay {
     }
 
     func animateMove(_ move: Move) async {
+        announce(board.position.spokenDescription(of: move))
         await board.animate(move)
         if controller.players == .humanVsHuman, turnsToSideToMove {
             face(board.position.sideToMove, animated: true)
