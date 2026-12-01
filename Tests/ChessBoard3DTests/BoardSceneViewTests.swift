@@ -96,6 +96,22 @@ struct BoardSceneViewTests {
         #expect(SIMD3<Float>(knight.position) == BoardLayout.center(of: Square("g1")!))
     }
 
+    @Test func dragFromTheShelfReportsADrop() throws {
+        let harness = try Harness()
+        harness.board.show(try Position(fen: "rnbqkb1r/ppp1pppp/5n2/3P4/8/8/PPPP1PPP/RNBQKBNR[P] w KQkq - 0 4", variant: .crazyhouse))
+        // Hit testing reads the presentation tree, which a running view updates every frame.
+        SCNTransaction.flush()
+        var drops = [String]()
+        harness.view.interaction = BoardInteraction(inHandDropped: { drops.append("\($0)@\($1)") })
+        let slot = HandShelf.position(of: Piece(.white, .pawn)) + SIMD3(0, 3, 0)
+        let start = harness.view.projectPoint(SCNVector3(slot))
+        let end = harness.point(over: Square("e5")!, height: 0)
+        harness.send(.leftMouseDown, at: CGPoint(x: start.x, y: start.y))
+        harness.send(.leftMouseDragged, at: end)
+        harness.send(.leftMouseUp, at: end)
+        #expect(drops == ["P@e5"])
+    }
+
     @Test func draggingOffTheBoardTurnsTheCamera() throws {
         let harness = try Harness()
         let azimuth = harness.board.camera.azimuth
