@@ -110,11 +110,10 @@ swift-chess/
 ├── Helper/sjeng/                  # main.c + sandbox-inherit entitlements
 ├── App/                           # the macOS app's sources
 │   ├── ChessApp.swift             # DocumentGroup, Settings, commands (menus)
-│   ├── GameDocument.swift         # ReferenceFileDocument: game file + PGN
-│   ├── NewGameSheet.swift, GameInfoSheet.swift, GameLogView.swift
-│   ├── PromotionPicker.swift, SettingsView.swift
-│   ├── FloatingBoardWindow.swift
-│   └── SwiftChess.entitlements, Assets.xcassets (own icon)
+│   ├── GameDocument.swift         # FileDocument: own JSON, PGN, Chess.app .game
+│   ├── GameSession.swift, GameWindow.swift  # per-window board + controller
+│   ├── NewGameSheet.swift, GameInfoSheet.swift, GameLogView.swift, SettingsView.swift
+│   └── Info.plist, SwiftChess.entitlements, Assets.xcassets (own icon, A6)
 ├── External/sjeng/                # git submodule at tag 11.2.1
 ├── Resources/sjeng/               # normal.opn, sjeng.rc from Chess-570.1 (GPL)
 ├── LICENSE, LICENSES/, NOTICE.md  # §10
@@ -308,22 +307,30 @@ I loaded every Chess mesh with SceneKit:
 
 ## 8. Phase A5: The macOS app
 
-- **SwiftUI `DocumentGroup`** with a `ReferenceFileDocument`:
-  - Reads and writes the app's own game type under its own type identifier.
-  - Exports the PGN format, and imports PGN and Chess.app's `.game` files.
-  - Autosave and versions, Open Recent and the window's edited state come with it.
-- **Window:** the board fills the window. An inspector holds the **Game Log** (SAN move list in two columns, game info, result) and can be shown or hidden.
-- **Menus** via `.commands`:
-  - Game: New…, Open…, Save…, Edit Game Info….
-  - Moves: Take Back Move, Resign, Offer Draw, Show Hint, Show Last Move.
-  - View: Game Log, Edge Notation, Floating Board.
-  - Window: the standard items.
-- **New game sheet:** players, strength slider, variant. A **Game Info sheet** edits Event, City, Country and player names.
-- **Settings scene:** board style and piece style.
-- **Floating board:** the board window's level is set to `.floating`, as `MBCFloatingBoardWindow` does.
-- **Status:** "White to move", "Check", "Checkmate: Black wins", "Draw offered", "Engine thinking…", shown in the window subtitle.
-- **About:** the app's name and icon, the licences and the sjeng source link (§10).
-- **App sandbox** on, with user-selected file read/write. The `sjeng` helper inherits the sandbox.
+**Status: done (2026-12-01), except the app's own icon and the About box's licences (both A6), VoiceOver (step 9) and the variants (step 8).**
+
+- **Documents:** SwiftUI `DocumentGroup` with a value-type `FileDocument` (`GameDocument`); each window writes `GameController.file` back into it on every change.
+  - **Own type:** `com.colemancda.chess.game` (`.chessgame`, JSON `GameFile`), exported in `App/Info.plist`.
+  - **PGN:** read and written. Save As offers it as a format. Player kinds travel as `WhiteType`/`BlackType` tags (`GameFile.pgn()` / `GameFile(pgn:)` in ChessCore).
+  - **Chess.app `.game` files:** opened, but not saved in that format.
+  - **Type identifiers:** PGN and `.game` are declared as *imported* types under the identifiers Chess.app owns (`com.apple.chess.pgn`, `com.apple.chess.game`), as §10 requires.
+  - **For free:** autosave, versions, Open Recent and the edited state come with `DocumentGroup`.
+  - **New documents:** a game against the computer, stamped with the date and time and the "Casual Game" event, as Chess does.
+- **Window (`GameWindow`):** the board, with the **Game Log** inspector beside it (players, event, SAN moves two to a row from the game's own move number, result). The status shows in the window subtitle. The toolbar has New Game, Take Back, Hint, Flip Board and Game Log. The promotion dialog is a confirmation dialog.
+- **Sessions:** each window has a `GameSession` (board + controller + window state) and its own engine, stopped when the window closes. The camera faces the person playing; between two people it can turn to the side to move after each move.
+- **Menus** (Chess's `MainMenu.xib`), through a focused-scene value:
+  - **File:** New Game… (⇧⌘N) and Edit Game Info… (⌘I), beside `DocumentGroup`'s New/Open/Save.
+  - **Edit:** Take Back Move replaces Undo (⌘Z).
+  - **Moves:** Take Back Move, Show Hint (⇧⌘H), Show Last Move (a toggle for the arrow, ⇧⌘L), Offer Draw, Resign.
+  - **View:** Game Log (⌥⌘L), Edge Notation, Floating Board, Flip Board (⌥⌘F).
+- **Sheets:**
+  - **New Game:** the four pairings, the 1–12 strength slider ("Faster" to "Stronger", with the depth and Chess's approximate seconds), and the variant picker, with Crazyhouse/Suicide/Losers shown but not selectable until step 8.
+  - **Game Info:** Event, City, Country, White, Black (`GameController.setInfo`).
+- **Settings:** board style and piece style separately (`ChessBoardScene.pieceStyle`), edge notation, and turning the board between two people. Open windows pick up changes at once. The default strength is the last one chosen.
+- **Floating board:** the window's level is set to `.floating`, as `MBCFloatingBoardWindow` does.
+- **App sandbox** on, with user-selected file read/write; the `sjeng` helper inherits it.
+- **Checked:** the app builds without warnings, and `Info.plist` declares the three types. Opening a `.pgn` and a Chess.app `.game` through LaunchServices opened two document windows, each with its own engine. Both engines exit when the app quits. The document formats are covered by ChessCore's tests (45 now, including the PGN round trip with player kinds and Chess.app's `[BlackType: …]` tag).
+- **Not checked:** clicking through menus, sheets and saving. Screen access wasn't available, so these still need a person to try them.
 
 ## 9. Phase A6: Verification and release
 
@@ -376,7 +383,7 @@ This is the usual reading of these licences, not legal advice.
 | 4 | A3 ChessEngine (**done**) | S | 1, 2 |
 | 5 | A2 ChessGame: GameController, hints, draws, resign, undo (**done**) | M | 2, 4 |
 | 6 | A4 board input, animation, overlays, arrows, camera (**done**; hooking it to `GameController` is part of step 5) | M | 3 |
-| 7 | A5 app: documents, PGN, menus, sheets, settings, game log, floating board | M–L | 5, 6 |
+| 7 | A5 app: documents, PGN, menus, sheets, settings, game log, floating board (**done**; icon and About in A6) | M–L | 5, 6 |
 | 8 | A2 + A4 variants: Crazyhouse, Suicide, Losers, reserve UI | M | 7 |
 | 9 | A4 accessibility | S–M | 6 |
 | 10 | A6 verification, notices, release build | S–M | all |
