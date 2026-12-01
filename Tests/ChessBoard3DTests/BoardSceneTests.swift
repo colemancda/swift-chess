@@ -88,7 +88,10 @@ struct BoardSceneTests {
         board.hintMove = move("g1f3")
         for style in BoardStyle.allCases {
             board.style = style
+            board.pieceStyle = style
         }
+        board.pieceStyle = .marble
+        #expect(board.pieceNode(at: Square("e1")!)?.childNodes.first?.geometry?.firstMaterial?.name?.hasSuffix("Marble") == true)
         board.selectedSquare = nil
         board.targetSquares = []
         #expect(board.style == .metal)
