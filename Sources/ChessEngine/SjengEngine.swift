@@ -1,3 +1,5 @@
+#if os(macOS) || os(Linux)
+// Runs sjeng as a separate process, which iOS doesn't allow; swift-subprocess builds only here.
 import ChessCore
 import Foundation
 import Subprocess
@@ -211,3 +213,6 @@ public actor SjengEngine {
         signal(SIGPIPE, SIG_IGN)
     }()
 }
+
+extension SjengEngine: EngineConnection {}
+#endif
