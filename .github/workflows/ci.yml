@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  macos:
+    name: macOS
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Test the Swift package
+        run: swift test
+      - name: Build the app
+        run: xcodebuild -project SwiftChess.xcodeproj -scheme SwiftChess -configuration Debug build
+
+  linux:
+    name: Linux
+    runs-on: ubuntu-latest
+    container: swift:6.2-noble
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      # ChessCore, ChessEngine and ChessGame build and test on Linux; ChessBoard3D builds empty
+      # without SceneKit until swift-scene stands in for it.
+      - name: Test the Swift package
+        run: swift test
