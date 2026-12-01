@@ -88,26 +88,43 @@ public final class Searcher {
     private let signal: StopSignal
     private let onIteration: (SearchReport) -> Void
 
-    private var table = TranspositionTable(log2Count: 20)
+    private var table: TranspositionTable
     /// Keys of the positions before the current node: the game's, then the search path.
     private var keys: [UInt64]
+    /// One move list and one scored list per ply, reused so the search allocates nothing as it goes.
+    private var moveLists = [[Move]](repeating: [], count: Searcher.maxPly + 1)
+    private var scoredLists = [[ScoredMove]](repeating: [], count: Searcher.maxPly + 1)
     private var killers = [UInt16](repeating: 0, count: Searcher.maxPly * 2)
     private var history = [Int](repeating: 0, count: Move.historyCount)
     private var nodes = 0
     private var aborted = false
     private var deadline = ContinuousClock.now
     private var rootBest: Move?
+    /// Off for the one-ply search that finds the expected reply, which needs no reply of its own.
+    private var findsExpectedReply = true
 
     /// - Parameters:
     ///   - gameKeys: the Zobrist keys of the game's positions before the one to search, oldest
     ///     first, for spotting repetitions.
     ///   - onIteration: called after each completed iteration, on the searching thread.
-    public init(
+    public convenience init(
         limits: SearchLimits,
         signal: StopSignal = StopSignal(),
         gameKeys: [UInt64] = [],
         onIteration: @escaping (SearchReport) -> Void = { _ in }
     ) {
+        self.init(limits: limits, signal: signal, gameKeys: gameKeys, tableSize: 20, onIteration: onIteration)
+    }
+
+    /// `tableSize` is the base-2 logarithm of the number of transposition table entries.
+    init(
+        limits: SearchLimits,
+        signal: StopSignal = StopSignal(),
+        gameKeys: [UInt64] = [],
+        tableSize: Int,
+        onIteration: @escaping (SearchReport) -> Void = { _ in }
+    ) {
+        table = TranspositionTable(log2Count: tableSize)
         self.limits = limits
         self.signal = signal
         self.keys = gameKeys
@@ -122,7 +139,7 @@ public final class Searcher {
         let rootMoves = root.legalMoves()
         guard let firstMove = rootMoves.first else { return nil }
         if rootMoves.count == 1 {
-            let report = SearchReport(depth: 0, score: staticEvaluation(root), bestMove: firstMove, principalVariation: [firstMove], nodes: 0)
+            let report = withExpectedReply(SearchReport(depth: 0, score: staticEvaluation(root), bestMove: firstMove, principalVariation: [firstMove], nodes: 0), root: root)
             onIteration(report)
             return report
         }
@@ -139,7 +156,10 @@ public final class Searcher {
             completed = report
             onIteration(report)
             let elapsed = ContinuousClock.now - start
-            if Score.isDecisive(score) || elapsed * 2 > limits.time {
+            // A mate within the depth searched can't be bettered; a longer one found through
+            // extensions might, by a shorter mate a deeper search finds.
+            let isProvenMate = Score.isDecisive(score) && Score.mate - abs(score) <= depth
+            if isProvenMate || elapsed * 2 > limits.time {
                 break
             }
         }
@@ -152,10 +172,24 @@ public final class Searcher {
                 report.principalVariation = principalVariation(root, first: partial, length: report.depth)
             }
             report.nodes = nodes
-            return report
+            return withExpectedReply(report, root: root)
         }
         let best = rootBest ?? firstMove
-        return SearchReport(depth: 0, score: 0, bestMove: best, principalVariation: [best], nodes: nodes)
+        return withExpectedReply(SearchReport(depth: 0, score: 0, bestMove: best, principalVariation: [best], nodes: nodes), root: root)
+    }
+
+    /// Makes sure the line names the reply the engine expects, which the game shows as a hint.
+    /// A shallow search may not have searched the reply far enough to remember it; then a
+    /// one-ply search of the position after the best move finds it.
+    private func withExpectedReply(_ report: SearchReport, root: Position) -> SearchReport {
+        guard findsExpectedReply, report.principalVariation.count < 2 else { return report }
+        let next = root.applyingUnchecked(report.bestMove)
+        let replySearch = Searcher(limits: SearchLimits(depth: 1, time: .milliseconds(200)), tableSize: 10)
+        replySearch.findsExpectedReply = false
+        guard let reply = replySearch.search(next)?.bestMove else { return report }
+        var report = report
+        report.principalVariation = [report.bestMove, reply]
+        return report
     }
 
     // MARK: Search
@@ -205,8 +239,8 @@ public final class Searcher {
             }
         }
 
-        let moves = position.legalMoves()
-        if moves.isEmpty {
+        let moveCount = prepareMoves(position, ply: ply, tableMove: tableMove)
+        if moveCount == 0 {
             return Rules.noMovesScore(position, inCheck: inCheck, ply: ply)
         }
 
@@ -229,7 +263,8 @@ public final class Searcher {
         let originalAlpha = alpha
         var best = -Score.infinity
         var bestMove: Move?
-        for (index, move) in ordered(moves, in: position, tableMove: tableMove, ply: ply).enumerated() {
+        for index in 0..<moveCount {
+            let move = nextMove(ply: ply, index: index)
             let next = position.applyingUnchecked(move)
             let isQuiet = !position.isCapture(move) && move.promotion == nil
             var score: Int
@@ -285,50 +320,26 @@ public final class Searcher {
         case .suicide, .losers:
             // Captures are compulsory, so a position with one to make can't be judged as it
             // stands: every capture is searched, until a quiet position or the limit.
-            let moves = position.legalMoves()
+            let moveCount = prepareMoves(position, ply: ply, tableMove: 0)
             let inCheck = position.isCheck
-            if moves.isEmpty {
+            if moveCount == 0 {
                 return Rules.noMovesScore(position, inCheck: inCheck, ply: ply)
             }
-            let mustCapture = position.isCapture(moves[0])
-            guard (mustCapture || inCheck), quiescencePly < 8 else {
+            let mustCapture = position.isCapture(moveLists[ply][0])
+            guard mustCapture || inCheck, quiescencePly < 8 else {
                 return staticEvaluation(position)
             }
-            var best = -Score.infinity
-            for move in ordered(moves, in: position, tableMove: 0, ply: ply) {
-                let score = -quiescence(position.applyingUnchecked(move), alpha: -beta, beta: -alpha, ply: ply + 1, quiescencePly: quiescencePly + 1)
-                if aborted { return 0 }
-                if score > best {
-                    best = score
-                    if score > alpha {
-                        alpha = score
-                        if alpha >= beta { break }
-                    }
-                }
-            }
-            return best
+            return searchMoves(position, count: moveCount, alpha: alpha, beta: beta, best: -Score.infinity, ply: ply, quiescencePly: quiescencePly)
 
         case .normal, .crazyhouse:
             let inCheck = position.isCheck
             if inCheck, quiescencePly < 4 {
                 // In check, standing pat isn't an option: every evasion is searched.
-                let moves = position.legalMoves()
-                if moves.isEmpty {
+                let moveCount = prepareMoves(position, ply: ply, tableMove: 0)
+                if moveCount == 0 {
                     return Rules.noMovesScore(position, inCheck: true, ply: ply)
                 }
-                var best = -Score.infinity
-                for move in ordered(moves, in: position, tableMove: 0, ply: ply) {
-                    let score = -quiescence(position.applyingUnchecked(move), alpha: -beta, beta: -alpha, ply: ply + 1, quiescencePly: quiescencePly + 1)
-                    if aborted { return 0 }
-                    if score > best {
-                        best = score
-                        if score > alpha {
-                            alpha = score
-                            if alpha >= beta { break }
-                        }
-                    }
-                }
-                return best
+                return searchMoves(position, count: moveCount, alpha: alpha, beta: beta, best: -Score.infinity, ply: ply, quiescencePly: quiescencePly)
             }
 
             let standPat = staticEvaluation(position)
@@ -336,21 +347,28 @@ public final class Searcher {
                 return standPat
             }
             alpha = max(alpha, standPat)
-            var best = standPat
-            let captures = position.legalMoves().filter { position.isCapture($0) || $0.promotion == .queen }
-            for move in ordered(captures, in: position, tableMove: 0, ply: ply) {
-                let score = -quiescence(position.applyingUnchecked(move), alpha: -beta, beta: -alpha, ply: ply + 1, quiescencePly: quiescencePly + 1)
-                if aborted { return 0 }
-                if score > best {
-                    best = score
-                    if score > alpha {
-                        alpha = score
-                        if alpha >= beta { break }
-                    }
+            let captureCount = prepareMoves(position, ply: ply, tableMove: 0, capturesOnly: true)
+            return searchMoves(position, count: captureCount, alpha: alpha, beta: beta, best: standPat, ply: ply, quiescencePly: quiescencePly)
+        }
+    }
+
+    /// The quiescence search's loop over the prepared moves at `ply`.
+    private func searchMoves(_ position: Position, count: Int, alpha: Int, beta: Int, best: Int, ply: Int, quiescencePly: Int) -> Int {
+        var alpha = alpha
+        var best = best
+        for index in 0..<count {
+            let move = nextMove(ply: ply, index: index)
+            let score = -quiescence(position.applyingUnchecked(move), alpha: -beta, beta: -alpha, ply: ply + 1, quiescencePly: quiescencePly + 1)
+            if aborted { return 0 }
+            if score > best {
+                best = score
+                if score > alpha {
+                    alpha = score
+                    if alpha >= beta { break }
                 }
             }
-            return best
         }
+        return best
     }
 
     // MARK: Helpers
@@ -381,7 +399,7 @@ public final class Searcher {
     /// hand. Without one, passing a move (null-move pruning) misjudges zugzwang.
     private func hasPieces(_ position: Position) -> Bool {
         let us = position.sideToMove
-        for kind in [PieceKind.knight, .bishop, .rook, .queen] where position.countInHand(Piece(us, kind)) > 0 {
+        for kind in Self.pieceKinds where position.countInHand(Piece(us, kind)) > 0 {
             return true
         }
         for square in Square.all {
@@ -391,6 +409,8 @@ public final class Searcher {
         }
         return false
     }
+
+    private static let pieceKinds: [PieceKind] = [.knight, .bishop, .rook, .queen]
 
     private static func orderValue(of kind: PieceKind) -> Int {
         switch kind {
@@ -402,32 +422,60 @@ public final class Searcher {
         }
     }
 
-    private func ordered(_ moves: [Move], in position: Position, tableMove: UInt16, ply: Int) -> [Move] {
-        let killer1 = ply < Self.maxPly ? killers[ply * 2] : 0
-        let killer2 = ply < Self.maxPly ? killers[ply * 2 + 1] : 0
-        var scored = moves.map { move -> (Int, Move) in
-            let packed = move.packed
-            if packed == tableMove {
-                return (3_000_000, move)
+    struct ScoredMove {
+        var score: Int
+        var move: Move
+    }
+
+    /// Generates the legal moves at `ply` into its move list and scores them for ordering:
+    /// the table's move, then captures by most valuable victim and least valuable attacker, then
+    /// promotions, killer moves and history. Returns the number of legal moves, or with
+    /// `capturesOnly` the number of captures and queen promotions, which are the only ones kept.
+    private func prepareMoves(_ position: Position, ply: Int, tableMove: UInt16, capturesOnly: Bool = false) -> Int {
+        position.legalMoves(into: &moveLists[ply])
+        scoredLists[ply].removeAll(keepingCapacity: true)
+        let killer1 = killers[ply * 2]
+        let killer2 = killers[ply * 2 + 1]
+        for move in moveLists[ply] {
+            let isCapture = position.isCapture(move)
+            if capturesOnly, !isCapture, move.promotion != .queen {
+                continue
             }
-            if position.isCapture(move) {
+            let packed = move.packed
+            let score: Int
+            if packed == tableMove {
+                score = 3_000_000
+            } else if isCapture {
                 let victim = position[move.to].map { Self.orderValue(of: $0.kind) } ?? 1
                 let attacker = move.from.flatMap { position[$0] }.map { Self.orderValue(of: $0.kind) } ?? 1
-                return (2_000_000 + victim * 16 - attacker, move)
+                score = 2_000_000 + victim * 16 - attacker
+            } else if let promotion = move.promotion {
+                score = 1_500_000 + Self.orderValue(of: promotion)
+            } else if packed == killer1 {
+                score = 1_000_002
+            } else if packed == killer2 {
+                score = 1_000_001
+            } else {
+                score = min(history[move.historyIndex], 999_999)
             }
-            if let promotion = move.promotion {
-                return (1_500_000 + Self.orderValue(of: promotion), move)
-            }
-            if packed == killer1 {
-                return (1_000_002, move)
-            }
-            if packed == killer2 {
-                return (1_000_001, move)
-            }
-            return (min(history[move.historyIndex], 999_999), move)
+            scoredLists[ply].append(ScoredMove(score: score, move: move))
         }
-        scored.sort { $0.0 > $1.0 }
-        return scored.map(\.1)
+        return capturesOnly ? scoredLists[ply].count : moveLists[ply].count
+    }
+
+    /// The best-scored move not yet tried at `ply`: a selection sort, one step at a time, since a
+    /// cutoff often comes after the first few moves and the rest never need sorting.
+    private func nextMove(ply: Int, index: Int) -> Move {
+        var best = index
+        var bestScore = scoredLists[ply][index].score
+        for candidate in (index + 1)..<scoredLists[ply].count where scoredLists[ply][candidate].score > bestScore {
+            best = candidate
+            bestScore = scoredLists[ply][candidate].score
+        }
+        if best != index {
+            scoredLists[ply].swapAt(index, best)
+        }
+        return scoredLists[ply][index].move
     }
 
     private func rememberQuietCutoff(_ move: Move, ply: Int, depth: Int) {
