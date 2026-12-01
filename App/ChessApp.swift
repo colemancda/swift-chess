@@ -1,3 +1,4 @@
+import ChessEngine
 import SwiftUI
 
 /// Placeholder app shell. It checks that the bundled sjeng helper runs inside
@@ -20,63 +21,37 @@ struct EngineCheckView: View {
             .frame(minWidth: 320, minHeight: 120)
             .task {
                 status = await EngineCheck.run()
+                print("EngineCheck:", status)
             }
     }
 }
 
-/// Launches `Contents/Helpers/sjeng`, asks for one move over xboard and quits it.
+/// Starts the bundled engine with the app's opening book and configuration, asks for one move
+/// and stops it.
 enum EngineCheck {
 
     static func run() async -> String {
-        await Task.detached(priority: .userInitiated) {
-            let result = check()
-            print("EngineCheck:", result)
-            return result
-        }.value
-    }
-
-    private static func check() -> String {
-        let helper = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/sjeng")
-        guard FileManager.default.isExecutableFile(atPath: helper.path) else {
-            return "Engine helper not found"
+        let resources = ["normal.opn", "sjeng.rc"].compactMap {
+            Bundle.main.url(forResource: $0, withExtension: nil)
         }
         do {
-            // sjeng writes its learning files to its working directory,
-            // which must be inside the app's container.
-            let directory = try FileManager.default.url(
-                for: .applicationSupportDirectory,
-                in: .userDomainMask,
-                appropriateFor: nil,
-                create: true
-            ).appendingPathComponent("engine", isDirectory: true)
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-
-            let process = Process()
-            let input = Pipe()
-            let output = Pipe()
-            process.executableURL = helper
-            process.currentDirectoryURL = directory
-            process.standardInput = input
-            process.standardOutput = output
-            try process.run()
-
-            input.fileHandleForWriting.write(Data("xboard\nnew\nsd 2\ngo\n".utf8))
-            var text = ""
-            let deadline = Date().addingTimeInterval(10)
-            while Date() < deadline {
-                let data = output.fileHandleForReading.availableData
-                if data.isEmpty { break }
-                text += String(decoding: data, as: UTF8.self)
-                if let line = text.split(separator: "\n").first(where: { $0.hasPrefix("move ") }) {
-                    input.fileHandleForWriting.write(Data("quit\n".utf8))
-                    process.waitUntilExit()
-                    return "Engine replied: \(line)"
+            let engine = SjengEngine(configuration: try .standard(resources: resources))
+            try await engine.start()
+            await engine.send([.new, .searchDepth(2), .go])
+            for await event in engine.events {
+                switch event {
+                case let .move(move):
+                    await engine.stop()
+                    return "Engine replied: move \(move)"
+                case .exited:
+                    return "Engine exited without a move"
+                default:
+                    continue
                 }
             }
-            process.terminate()
             return "Engine gave no move"
         } catch {
-            return "Engine failed to start: \(error.localizedDescription)"
+            return "Engine failed to start: \(error)"
         }
     }
 }
