@@ -136,6 +136,11 @@ public final class GameController {
         await disconnectEngine()
     }
 
+    /// Replaces the game's details: event, place, players' names and start time.
+    public func setInfo(_ info: GameInfo) {
+        game.info = info
+    }
+
     /// Changes the engine's strength.
     public func setLevel(_ level: EngineLevel) async {
         self.level = level
