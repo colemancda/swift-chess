@@ -57,6 +57,7 @@ final class FakeDisplay: GameDisplay {
     var shownPositions = [Position]()
     var animatedMoves = [Move]()
     var selectedSquare: Square?
+    var selectedInHand: Piece?
     var targetSquares: Set<Square> = []
     var lastMove: Move?
     var hintMove: Move?
