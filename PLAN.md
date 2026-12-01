@@ -308,6 +308,16 @@ I loaded every Chess mesh with SceneKit:
   - After undo or opening a document, the scene is rebuilt from `Position`.
 
 ### Accessibility
+
+**Status: done (2026-12-01).** Implemented in `ChessBoard3D/BoardAccessibility.swift`:
+- **Elements:** the board view is a "Chess board" group of 64 button elements. They are ordered as the viewer sees them: a8 to h1 from White's side, h1 to a8 from Black's.
+- **Labels:** each names its square and piece ("e2, white pawn", "e4, empty") and its state: selected, a possible move or capture, or in check.
+- **Frames:** each covers the square's projection on screen, so the frames move with the camera.
+- **Pressing** an element acts as a click.
+- **Crazyhouse:** each held kind is an element too ("white pawn in hand, 2").
+- **Announcements:** every animated move, the engine's included, is described to VoiceOver as it happens ("Black knight from b8 to c6, check", "White castles kingside", "White drops a knight on f6"), through `Position.spokenDescription(of:)`.
+- **Tests:** 6, covering order, labels, pressing, frames, held pieces and the descriptions.
+- **Not tried with VoiceOver itself:** that still needs a person, along with the app's other untried interactions.
 - The `SCNView` exposes 64 accessibility elements, one per square. Each has a label ("e4, white knight") and a frame projected from the square's corners.
 - Pressing a square selects it, then moves to it, as `MBCBoardMTLViewAccessibility` does.
 
@@ -393,7 +403,7 @@ This is the usual reading of these licences, not legal advice.
 | 6 | A4 board input, animation, overlays, arrows, camera (**done**; hooking it to `GameController` is part of step 5) | M | 3 |
 | 7 | A5 app: documents, PGN, menus, sheets, settings, game log, floating board (**done**; icon and About in A6) | M–L | 5, 6 |
 | 8 | A2 + A4 variants: Crazyhouse, Suicide, Losers, reserve UI (**done**) | M | 7 |
-| 9 | A4 accessibility | S–M | 6 |
+| 9 | A4 accessibility (**done**) | S–M | 6 |
 | 10 | A6 verification, notices, release build | S–M | all |
 
 Steps 1, 2 and 3 don't depend on each other and can run in parallel. Standard chess is playable end to end after step 7; steps 8 and 9 complete the feature list.
