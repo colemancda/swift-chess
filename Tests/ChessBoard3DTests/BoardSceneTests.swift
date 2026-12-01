@@ -71,6 +71,39 @@ struct BoardSceneTests {
         #expect(board.position == .standard)
     }
 
+    // MARK: Crazyhouse
+
+    private func crazyhouse() throws -> Position {
+        try Position(fen: "rnbqkb1r/ppp1pppp/5n2/3P4/8/8/PPPP1PPP/RNBQKBNR[Pp] w KQkq - 0 4", variant: .crazyhouse)
+    }
+
+    @Test func shelfShowsPiecesInHand() throws {
+        let board = try ChessBoardScene(position: crazyhouse())
+        #expect(board.handNode(for: Piece(.white, .pawn)) != nil)
+        #expect(board.handNode(for: Piece(.black, .pawn)) != nil)
+        #expect(board.handNode(for: Piece(.white, .queen)) == nil)
+        let normal = try ChessBoardScene()
+        #expect(normal.handNode(for: Piece(.white, .pawn)) == nil)
+    }
+
+    @Test func dropsSlideInFromTheShelf() async throws {
+        let board = try ChessBoardScene(position: crazyhouse())
+        await board.animate(.drop(.pawn, at: Square("e5")!), duration: 0.05)
+        #expect((board.pieceNode(at: Square("e5")!) as? PieceNode)?.piece == Piece(.white, .pawn))
+        #expect(board.handNode(for: Piece(.white, .pawn)) == nil)
+        #expect(board.handNode(for: Piece(.black, .pawn)) != nil)
+    }
+
+    @Test func picksPiecesInHand() throws {
+        let board = try ChessBoardScene(position: crazyhouse())
+        let view = view(for: board)
+        let slot = HandShelf.position(of: Piece(.white, .pawn)) + SIMD3(0, 3, 0)
+        let point = view.projectPoint(SCNVector3(slot))
+        #expect(board.hit(at: CGPoint(x: point.x, y: point.y), in: view) == .inHand(Piece(.white, .pawn)))
+        board.selectedInHand = Piece(.white, .pawn)
+        board.selectedInHand = nil
+    }
+
     @Test func showPutsDraggedPiecesBack() throws {
         let board = try ChessBoardScene()
         let knight = try #require(board.pieceNode(at: Square("g1")!))
