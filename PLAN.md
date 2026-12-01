@@ -93,7 +93,9 @@ swift-chess/
 │   │   ├── EngineCommand.swift, EngineEvent.swift  # xboard commands and output parser
 │   │   └── EngineLevel.swift      # strength → `sd N` (from movesForTime)
 │   ├── ChessGame/                 # Linux-ready game flow
-│   │   └── GameController.swift   # players, turns, hints, draws, resign, undo
+│   │   ├── GameController.swift   # players, turns, hints, draws, resign, take-back
+│   │   ├── GameDisplay.swift, EngineConnection.swift  # board and engine seams
+│   │   └── Players.swift          # the four pairings
 │   └── ChessBoard3D/              # SceneKit; the only renderer-specific module
 │       ├── BoardLayout.swift, BoardStyle.swift  # Chess's units; style plists
 │       ├── MeshLibrary.swift      # Chess's USDC meshes through ModelIO
@@ -171,17 +173,28 @@ In this repo:
   - **Round-trips:** FEN, SAN for every legal move in three positions, PGN (including the Opera Game) and JSON.
   - **Chess.app import:** property lists shaped as `MBCDocument` writes them.
   - **Rules:** game-over detection.
-- **GameController** (ported from `MBCPlayer`, `MBCInteractivePlayer` and the game flow in `MBCController`):
-  - It runs all four player pairings and owns the engine.
-  - Turns are a state machine: `awaitingHuman`, `engineThinking`, `animating`, `gameOver`.
-  - **Take back:** one ply with two humans, two plies against the engine (`remove`).
-  - **Hint:** the engine's last `ponder` move, or a short search if there is none.
-  - **Offer draw:** sjeng doesn't answer draw offers, so `GameController` decides. For example, it accepts only when the engine's last score shows an even position. **Resign** ends the game with the right result.
-  - Computer vs Computer runs one engine for both sides, as Chess does.
+- **GameController: done (2026-12-01).** It's in the `ChessGame` module (ChessCore + ChessEngine only; Linux-ready). It does the job of `MBCPlayer`, `MBCInteractivePlayer`, `MBCEngine` and the game flow in `MBCController`, written fresh against those.
+  - **Players:** all four pairings (`Players`). The engine is launched only when a side needs it, and stopped when a new game no longer does.
+  - **Seams:** the board on screen is a `GameDisplay`; `ChessBoardScene` conforms in the app. The engine is an `EngineConnection`; `SjengEngine` conforms. Tests use stand-ins for both.
+  - **State machine:** `stopped`, `waitingForHuman`, `engineThinking`, `animating`, `gameOver`. Engine events are handled one at a time on the main actor, so moves never overlap animations.
+  - **Engine protocol, as Chess uses it:**
+    - After `new` the engine stays in `force` mode, and `go` is sent on its turn.
+    - It then keeps playing that colour and answers moves by itself, so `go` is resent only to switch sides, as in Computer vs Computer, after `automaticMoveDelay` (1 s; Chess waits 4 s).
+    - Engine output is ignored until it confirms each `new`, as Chess's `fWaitForStart` does.
+  - **ChessCore referees every move.** An illegal engine move or an `Illegal move` reply resynchronises the engine (`?`, `new`, settings, `force`, the move list). An engine that dies is restarted, up to three times, and the game replayed.
+  - **Take back:** rewinds to the last position where a person is to move: one move between two people, two against the engine. It then resynchronises the engine rather than sending `remove`, which is simpler and can't drift.
+  - **Hint:** the engine's latest `ponder` move while a person is to move. sjeng ponders after its own move (`hard`).
+  - **Offer draw:** a person always accepts. On sjeng's behalf the offer is accepted when its last evaluation (`post` turns on `tellics whisper d4 +0.25 …` lines, parsed as `EngineEvent.evaluation`) shows it isn't ahead.
+  - **Resign:** the person to move, or the only person playing, loses.
+  - **Promotion:** a pawn move to the last rank waits in `pendingPromotion` until the app supplies a piece, or cancels and puts the pawn back.
+  - **Settings:** `setLevel` changes the depth at once; `file` gives the `GameFile` to save.
+  - **In Chess.app, Resign and Offer Draw only applied to Game Center matches.** Here they apply against the engine and between people.
+  - **App:** the placeholder app is now a real game against sjeng on the 3D board. It has New Game (all four pairings), Take Back, Hint, Offer Draw, Resign, Flip, strength and style, and a promotion dialog. It shuts the engine down when the window closes. Checked: launched through LaunchServices, it opens its window and runs exactly one engine helper, which exits with the app.
+  - **Tests:** 23.
+    - **Fake engine (19):** every pairing; the engine as White; ignoring output before the new game is confirmed; resync after an illegal engine move; hints from pondering; take-back against the engine and between people; no take-back of the engine's opening move; draw offers by evaluation; resigning; an engine-declared result; restart after a crash; mate ending the game; new games starting and stopping the engine; promotion and cancelling it; rejecting wrong-side and illegal drops; saving settings.
+    - **Real sjeng (4):** four rounds against it; take-back mid-game; sjeng as White; sjeng playing both sides for 16 moves.
 - Each file ported line by line from Apple's code starts with a header naming its Apple source (§10).
-- **Still to test:**
-  - Crazyhouse drop generation, and suicide/losers forced captures (step 8).
-  - GameController with a fake engine: undo, hint, draw, resign, and all player pairings (step 5).
+- **Still to test:** Crazyhouse drop generation, and suicide/losers forced captures (step 8).
 
 **Done when:** all tests pass on macOS, and CI also builds and tests these modules on Linux.
 
@@ -204,10 +217,8 @@ In this repo:
 - **Tests:** 17 tests, about 1 s, stable over repeated runs:
   - **Real engine:** the test target depends on the submodule's `sjeng` executable product, so `swift test` builds sjeng and runs it as a separate process. Nothing links its code.
   - **Coverage:** an opening move; confirming and answering a human move; rejecting an illegal move; `ping`; 20 plies of engine-vs-engine play checked move by move with ChessCore; `?` interrupting a depth-30 search; quit with exit status 0; starting twice failing; and the book and config loading, then a restart in the same directory.
-- **Still for `GameController` (step 5):**
-  - ChessCore is the source of truth. An `Illegal move` from the engine counts as a bug: log it and resync with `new`, `variant`, `force` and the move list.
-  - Restart the engine and replay the game if the process exits unexpectedly.
-  - Run one engine per open document, and stop it when the document closes.
+- **`GameController` (step 5) now handles:** resync on any disagreement, restarting a dead engine, and one engine per game, stopped when the window closes.
+- **Added in step 5:** `EngineCommand.post` and `EngineEvent.evaluation`, for the engine's score. `SjengEngine.stop()` has no default argument any more, so it can satisfy `EngineConnection`.
 
 ## 7. Phase A4: SceneKit board
 
@@ -363,7 +374,7 @@ This is the usual reading of these licences, not legal advice.
 | 2 | A2 ChessCore (standard chess) + perft (**done**) | M | — |
 | 3 | A4 assets, MeshLibrary, Materials, a static board in a SceneKit view (**done**) | S–M | — |
 | 4 | A3 ChessEngine (**done**) | S | 1, 2 |
-| 5 | A2 ChessGame: GameController, hints, draws, resign, undo | M | 2, 4 |
+| 5 | A2 ChessGame: GameController, hints, draws, resign, undo (**done**) | M | 2, 4 |
 | 6 | A4 board input, animation, overlays, arrows, camera (**done**; hooking it to `GameController` is part of step 5) | M | 3 |
 | 7 | A5 app: documents, PGN, menus, sheets, settings, game log, floating board | M–L | 5, 6 |
 | 8 | A2 + A4 variants: Crazyhouse, Suicide, Losers, reserve UI | M | 7 |
