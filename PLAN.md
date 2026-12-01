@@ -364,8 +364,8 @@ I loaded every Chess mesh with SceneKit:
     - **Linux x86_64:** sjeng's `floorf` needs `libm`, which arm64 never calls. sjeng 11.2.3 links it on Linux.
     - **macOS:** CI's SwiftPM uses the older "native" build system, whose resource bundle is flat. `ChessResources` now finds the copied folder in either layout, and the board tests pass with `--build-system native` locally.
   - **Linux checked locally:** in Docker (`swift:6.4-trixie`, arm64) the whole package passes: ChessGame 26, ChessEngine 18 (real sjeng games and the variant self-play), ChessCore 64, and ChessBoard3D's 4 non-SceneKit tests.
+  - **App icon:** drawn in code by `Scripts/make-icon.swift`: a walnut tile, a wooden board in perspective and an ivory pawn, with no Chess artwork and no SF Symbols. Re-run it to regenerate `App/Assets.xcassets/AppIcon.appiconset`, all ten macOS sizes. It reads down to 16 px.
 - **Still open:**
-  - **The app's own icon.** It still has none, and Chess's can't be used.
   - **The release build:** archive with Developer ID, notarise and staple, then check that the helper runs in the sandbox on a clean Mac. This needs the owner's team and credentials.
   - **Manual checks** of the interactions no test reaches: menus, sheets, saving, VoiceOver.
 - **Project maintenance:** the script that generated `SwiftChess.xcodeproj` is gone, so the project is now edited in Xcode or by hand like any other.
@@ -422,7 +422,7 @@ This is the usual reading of these licences, not legal advice.
 | 7 | A5 app: documents, PGN, menus, sheets, settings, game log, floating board (**done**; icon and About in A6) | M–L | 5, 6 |
 | 8 | A2 + A4 variants: Crazyhouse, Suicide, Losers, reserve UI (**done**) | M | 7 |
 | 9 | A4 accessibility (**done**) | S–M | 6 |
-| 10 | A6 verification, notices, release build (notices, About and CI **done**; icon and signed release open) | S–M | all |
+| 10 | A6 verification, notices, release build (notices, About, CI and icon **done**; signed release open) | S–M | all |
 
 Steps 1, 2 and 3 don't depend on each other and can run in parallel. Standard chess is playable end to end after step 7; steps 8 and 9 complete the feature list.
 
