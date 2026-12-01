@@ -1,3 +1,4 @@
+#if os(macOS) || os(Linux)
 import ChessCore
 import Foundation
 import Testing
@@ -300,3 +301,4 @@ actor EventLog {
         isFinished = true
     }
 }
+#endif
