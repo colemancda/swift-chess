@@ -50,6 +50,9 @@ public final class GameController {
     public private(set) var pendingPromotion: PendingPromotion?
     public private(set) var selectedSquare: Square?
 
+    /// Crazyhouse: the kind of piece picked from the hand of the side to move, to drop.
+    public private(set) var selectedInHand: PieceKind?
+
     /// The engine's last evaluation, in pawns from its own side.
     public private(set) var engineScore: Double?
 
@@ -105,8 +108,13 @@ public final class GameController {
     }
 
     /// Starts a new game, keeping the engine running if it is still needed.
-    public func newGame(players: Players, level: EngineLevel? = nil, startPosition: Position = .standard) async {
-        guard let fresh = try? Game(startPosition: startPosition) else { return }
+    public func newGame(
+        players: Players,
+        level: EngineLevel? = nil,
+        variant: Variant = .normal,
+        startPosition: Position? = nil
+    ) async {
+        guard let fresh = try? Game(startPosition: startPosition ?? .start(variant), variant: variant) else { return }
         revision += 1
         game = fresh
         self.players = players
@@ -154,6 +162,13 @@ public final class GameController {
     public func select(_ square: Square) async {
         guard state == .waitingForHuman, pendingPromotion == nil else { return }
         let position = game.position
+        if let kind = selectedInHand {
+            selectedInHand = nil
+            if dropTargets(for: kind).contains(square) {
+                await play(.drop(kind, at: square))
+                return
+            }
+        }
         if let selected = selectedSquare, targets(from: selected).contains(square) {
             await humanMove(from: selected, to: square)
         } else if let piece = position[square], piece.color == position.sideToMove, square != selectedSquare {
@@ -173,6 +188,32 @@ public final class GameController {
             return
         }
         await humanMove(from: from, to: to)
+    }
+
+    /// Crazyhouse: picks a piece from the hand of the side to move, or puts it back if it was
+    /// already picked. A click on a square then drops it there.
+    public func selectInHand(_ kind: PieceKind) async {
+        guard state == .waitingForHuman, pendingPromotion == nil,
+              game.position.countInHand(Piece(game.position.sideToMove, kind)) > 0 else { return }
+        selectedSquare = nil
+        selectedInHand = selectedInHand == kind ? nil : kind
+        refreshDisplay()
+    }
+
+    /// Crazyhouse: a piece dragged from hand onto a square. An illegal drop changes nothing.
+    public func dropFromHand(_ kind: PieceKind, at square: Square) async {
+        guard state == .waitingForHuman, pendingPromotion == nil else {
+            refreshDisplay(showingPosition: true)
+            return
+        }
+        await play(.drop(kind, at: square))
+    }
+
+    /// The squares a piece from hand can be dropped on.
+    public func dropTargets(for kind: PieceKind) -> Set<Square> {
+        Set(game.position.legalMoves().compactMap { move in
+            if case let .drop(dropped, at) = move, dropped == kind { at } else { nil }
+        })
     }
 
     /// Finishes a promotion with the chosen piece, or cancels it with `nil`.
@@ -327,6 +368,7 @@ public final class GameController {
 
     private func clearTurnState() {
         selectedSquare = nil
+        selectedInHand = nil
         pendingPromotion = nil
         hint = nil
         isShowingHint = false
@@ -463,7 +505,12 @@ public final class GameController {
         }
         let position = game.position
         display.selectedSquare = selectedSquare
-        display.targetSquares = selectedSquare.map(targets(from:)) ?? []
+        display.selectedInHand = selectedInHand.map { Piece(position.sideToMove, $0) }
+        if let kind = selectedInHand {
+            display.targetSquares = dropTargets(for: kind)
+        } else {
+            display.targetSquares = selectedSquare.map(targets(from:)) ?? []
+        }
         display.lastMove = game.lastMove
         display.hintMove = isShowingHint ? hint : nil
         display.checkSquare = position.isCheck ? position.kingSquare(of: position.sideToMove) : nil
