@@ -1,6 +1,6 @@
 import ChessCore
 import ChessEngine
-import Dispatch
+import Foundation
 
 /// A chess engine written in Swift, running in the app's own process, for platforms where sjeng
 /// can't run as a separate program, such as iOS.
@@ -13,10 +13,13 @@ import Dispatch
 ///   if the engine plays the side now to move, it starts thinking.
 /// - After thinking it sends `evaluation`s, then its `move`, then a `ponder` with the reply it
 ///   expects, which the game shows as a hint.
-/// - `searchDepth` sets the depth; the thinking time follows from it as in Apple's Chess (see
-///   `timeLimit(forDepth:)`). `moveNow` plays the best move found so far.
+/// - `searchDepth` sets the strength: the game sends the depth sjeng searches at each level, and
+///   `limits(forDepth:)` turns it into a search that plays about as well as sjeng does there.
+///   `moveNow` plays the best move found so far.
 ///
-/// The search runs on a Dispatch queue, so the actor keeps answering commands while it thinks.
+/// Each search runs on a thread of its own, so the actor keeps answering commands while it
+/// thinks. The thread gets a large stack: the search recurses up to `Searcher.maxPly` plies, and
+/// Dispatch's worker threads, with half a megabyte, are too small for that in debug builds.
 public actor SwiftEngine: EngineConnection {
 
     public nonisolated let events: AsyncStream<EngineEvent>
@@ -30,6 +33,9 @@ public actor SwiftEngine: EngineConnection {
     private var depthLimit = EngineLevel.default.searchDepth
     private var confirmsMoves = false
     private var isStopped = false
+
+    /// 16 MB, far more than the deepest search needs.
+    private static let searchStackSize = 16 << 20
 
     private var searchNumber = 0
     private var runningSearch: (number: Int, signal: StopSignal)?
@@ -146,14 +152,11 @@ public actor SwiftEngine: EngineConnection {
 
         let root = position
         let gameKeys = earlierPositions.map(\.zobristKey)
-        let limits = SearchLimits(
-            depth: depthLimit,
-            time: Self.timeLimit(forDepth: depthLimit),
-            noise: Self.noise(forDepth: depthLimit),
-            seed: UInt64.random(in: .min ... .max)
-        )
+        var seeded = Self.limits(forDepth: depthLimit)
+        seeded.seed = UInt64.random(in: .min ... .max)
+        let limits = seeded
         let continuation = self.continuation
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+        let thread = Thread { [weak self] in
             let searcher = Searcher(limits: limits, signal: signal, gameKeys: gameKeys) { report in
                 guard !signal.isCancelled else { return }
                 // Like sjeng's whispers: pawns, from the engine's side; a mate as ±(1000 - plies).
@@ -167,6 +170,10 @@ public actor SwiftEngine: EngineConnection {
                 await self?.finishSearch(number, report: report)
             }
         }
+        thread.stackSize = Self.searchStackSize
+        thread.qualityOfService = .userInitiated
+        thread.name = "SwiftEngine search"
+        thread.start()
     }
 
     private func finishSearch(_ number: Int, report: SearchReport?) {
@@ -183,23 +190,28 @@ public actor SwiftEngine: EngineConnection {
 
     // MARK: Strength
 
-    /// The thinking time for a search depth. The game sends a depth for its strength level
-    /// (`EngineLevel.searchDepth`); the time is the one Apple's Chess shows for that level, and
-    /// at least a second, so that the deeper levels end even when the depth is out of reach.
-    public static func timeLimit(forDepth depth: Int) -> Duration {
-        .seconds(max(level(forDepth: depth).approximateSeconds, 1))
+    /// How to search for the depth sjeng would be given, which stands for a strength level
+    /// (`EngineLevel.searchDepth`).
+    ///
+    /// This engine extends checks and resolves captures, so at the same nominal depth it beats
+    /// sjeng: measured with `Scripts/engine-match.sh`, its depth 3 scored 80% against sjeng's
+    /// depth 4 and its depth 5 about even against sjeng's 7. So each level searches shallower than
+    /// sjeng's, and the weakest add noise to every evaluation, which makes them vary from game to
+    /// game and slip as a beginner does. The table is tuned so that each level plays about as
+    /// well as sjeng at the same level, as Apple's Chess on the Mac plays.
+    ///
+    /// The time limit is the time Apple's Chess shows for the level, and at least a second.
+    public static func limits(forDepth depth: Int) -> SearchLimits {
+        let level = level(forDepth: depth)
+        let (searchDepth, noise) = calibration[level.rawValue - 1]
+        return SearchLimits(depth: searchDepth, time: .seconds(max(level.approximateSeconds, 1)), noise: noise)
     }
 
-    /// Evaluation noise for the weakest levels, which search 1 to 4 plies.
-    public static func noise(forDepth depth: Int) -> Int {
-        switch depth {
-        case ...1: 80
-        case 2: 60
-        case 3: 40
-        case 4: 20
-        default: 0
-        }
-    }
+    /// Search depth and noise in centipawns for levels 1 to 12.
+    static let calibration: [(depth: Int, noise: Int)] = [
+        (1, 350), (1, 180), (1, 60), (2, 0), (3, 25), (4, 0),
+        (5, 0), (7, 0), (8, 0), (9, 0), (18, 0), (28, 0),
+    ]
 
     private static func level(forDepth depth: Int) -> EngineLevel {
         switch depth {
