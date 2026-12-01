@@ -154,9 +154,14 @@ public actor SjengEngine {
         }
     }
 
+    /// Asks the engine to quit and waits for it to exit, terminating it after 5 seconds.
+    public func stop() async {
+        await stop(timeout: .seconds(5))
+    }
+
     /// Asks the engine to quit and waits for it to exit. If it hasn't exited within `timeout`,
     /// the process is terminated.
-    public func stop(timeout: Duration = .seconds(5)) async {
+    public func stop(timeout: Duration) async {
         guard let process else { return }
         send(.quit)
         input?.finish()
