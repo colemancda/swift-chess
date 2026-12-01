@@ -75,6 +75,36 @@ struct SjengEngineTests {
         await engine.stop()
     }
 
+    /// sjeng plays each variant against itself; ChessCore must accept every move it makes, which
+    /// checks ChessCore's variant rules against sjeng's. The games usually run to a finish
+    /// (mate, or a side losing its pieces), so the variants' endings are checked too. Suicide and
+    /// Losers take tens of seconds: sjeng's endgame proof search there ignores the depth limit.
+    @Test(arguments: [Variant.crazyhouse, .suicide, .losers])
+    func playsVariantsLegally(_ variant: Variant) async throws {
+        let engine = try TestEngine()
+        try await engine.start()
+        await engine.send([.new, .variant(variant), .searchDepth(2)])
+        var game = try Game(variant: variant)
+        for _ in 0..<80 where !game.isOver {
+            await engine.send(.go)
+            let event = try await engine.next { event -> EngineEvent? in
+                switch event {
+                case .move, .result: event
+                default: nil
+                }
+            }
+            guard case let .move(move) = event else { break }
+            do {
+                try game.play(move)
+            } catch {
+                Issue.record("\(variant): sjeng played \(move), which ChessCore rejects after \(game.sanMoves.joined(separator: " ")) [\(game.position.fen)]")
+                break
+            }
+        }
+        #expect(game.moves.count >= 20, "the game got going")
+        await engine.stop()
+    }
+
     @Test func moveNowInterruptsDeepSearch() async throws {
         let engine = try TestEngine()
         try await engine.start()
