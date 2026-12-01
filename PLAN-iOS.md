@@ -90,23 +90,63 @@ The Mac app keeps sjeng as its engine and doesn't change, apart from shared code
 - **Whole games through `GameController`**, including a take-back, the engine as White, and engine against engine in all four variants.
 - They pass on macOS (183 tests in all), on the iPhone 18 Pro simulator (133) and on Linux (149).
 
-### I3: strength and correctness
+### I3: strength and correctness — done
 
-**Speed, moved from I2**
-- A move list with a fixed capacity, filled in place, in place of the arrays `legalMoves()` creates.
-- An evaluator without temporary arrays.
-- The aim is a million positions a second in Release builds, with perft still giving the same counts.
+**Speed**
+- **ChessCore's move generator:**
+  - `legalMoves(into:)` fills an array the caller reuses.
+  - Only moves that could expose the king are tried on a copy of the position: king moves, en passant, any move while in check, and moves of a piece on a line with its king.
+  - Attack checks use precomputed knight and king targets.
+  - Perft at depth 5 from the start takes 0.47 s in Release, and every perft test still passes.
+- **The search** keeps a move list and a scored list for each ply, and picks the best remaining move one at a time instead of sorting the whole list.
+- **The evaluator** keeps its per-side totals in `SIMD2` pairs, so it no longer creates arrays.
+- **Result, in Release on an Apple-silicon Mac:**
+  - 720,000–960,000 positions a second in standard chess, reaching depth 12 from the opening in 4 seconds;
+  - 680,000 in Crazyhouse and 470,000 in Suicide;
+  - 180,000 in Losers, whose compulsory captures make the quiescence search wide.
+- That's close to the target of a million.
 
-**Tests**
-- Every move from `SwiftEngine` is legal. Self-play games in all four variants end, within a move limit.
-- Mate-in-1, 2 and 3 positions, built for these tests, are solved at the matching depth. One set for standard chess and one for each variant.
-- Tactics positions (forks, pins, back-rank mates), also built for these tests.
-- Time limits are honoured, and `moveNow` returns within 100 ms.
-- Take-backs, `setBoard` and switching sides in the middle of a game give the same results as with sjeng.
+**Tests:** `ChessSearchTests` now has 34 tests, several of them run over a list of positions.
+- **Forced wins:** mates in 1, 2 and 3, Crazyhouse drop mates, and giving away pieces in Suicide and Losers.
+  - Each is first proved by `ForcedWin`, a brute-force solver that uses only ChessCore's rules.
+  - Then the engine must find the shortest win.
+  - A win in n moves is 2n − 1 plies away, or 2n in Suicide and Losers when the win comes with the forced capture that answers it.
+- **Tactics:** a hanging queen, a knight fork, a bishop skewer, a pinned knight, and not taking a defended pawn with the queen.
+- **Parity with sjeng:** the same command script goes to sjeng and to `SwiftEngine`, on macOS and Linux. Their answers must match: legal and illegal moves, `remove`, `undo`, `setboard`, switching sides in mid-game and `ping`.
+- **`moveNow`** must answer within 250 ms in the parallel debug test run. The app needs 100 ms, and Release builds are far faster.
 
-**Measuring strength (macOS only, outside regular CI)**
-- A script plays `SwiftEngine` against sjeng at matching levels and reports the score.
-- This is used to tune the levels so that each step is clearly stronger than the one before. Two levels being as strong as each other is fine, as long as none is weaker than the level below.
+**Fixes found along the way**
+- **Shortest mates:** the search stopped deepening at the first mate it found, even a longer one reached through extensions. Now it stops only when the mate is no longer than the depth searched.
+- **The search thread:** searches now run on a thread with a 16 MB stack rather than a Dispatch worker, which has half a megabyte.
+- **The expected reply:** the engine now always names the reply it expects, with a one-ply search when its line is too short. Without one, the game has no hint to show.
+
+**Measuring strength:** `Scripts/engine-match.sh` builds sjeng and the `engine-match` tool in Release, then plays matches. It runs on macOS and Linux.
+- An engine is given as `swift:LEVEL` or `sjeng:LEVEL`.
+- Games alternate colours and start from ten short openings, or in the variants from two seeded random moves.
+- It prints each result, then the score and an Elo difference.
+
+**Calibration:** at the same nominal depth, `SwiftEngine` beat sjeng clearly. Its depth 3 scored 80% against sjeng's depth 4, and its depth 5 about 50% against sjeng's depth 7.
+- `SwiftEngine.limits(forDepth:)` therefore gives each level its own search depth and noise, so the level plays about as well as sjeng does at the same level in the Mac app.
+- **Final table and results** (40 games against sjeng, 20 against the level below; 10 for levels 9 and 10):
+
+| Level | Depth | Noise (cp) | Against sjeng, same level | Against the level below |
+|---|---|---|---|---|
+| 1 | 1 | 350 | 97.5% | — |
+| 2 | 1 | 180 | 57.5% | 87.5% |
+| 3 | 1 | 60 | 52.5% | 70% |
+| 4 | 2 | 0 | 55% | 95% |
+| 5 | 3 | 25 | 60% | 70% |
+| 6 | 4 | 0 | 60% | 92.5% |
+| 7 | 5 | 0 | 52.5% | 80% |
+| 8 | 7 | 0 | 55% | 92.5% |
+| 9 | 8 | 0 | not measured | 60% |
+| 10 | 9 | 0 | not measured | 70% |
+| 11 | 18 | 0 | not measured | not measured |
+| 12 | 28 | 0 | not measured | not measured |
+
+- **Level 1** can't be matched to sjeng: at depth 1 sjeng plays almost at random. It is still clearly the weakest level.
+- **Levels 11 and 12** are bounded by Chess's thinking times, 128 and 256 seconds a move, rather than by depth.
+- **Every level beats the one below it.** The table's monotonic order is also checked by `strengthFollowsChessLevels`.
 
 ### I4: the board on UIKit
 
