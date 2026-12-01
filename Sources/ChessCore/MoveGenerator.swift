@@ -1,9 +1,16 @@
-// Legal move generation for standard chess.
+// Legal move generation for standard chess and Chess's three variants.
 //
 // Apple's Chess (MBCMoveGenerator.mm) generates pseudo-legal moves for move disambiguation and
 // leaves legality to the engine. This generator is complete instead: castling checks attacked
 // squares, en passant needs a pawn to capture, and every move is filtered for king safety, so that
 // ChessCore can validate moves itself. Perft tests check it against published node counts.
+//
+// Variants, as sjeng and Chess play them:
+// - Crazyhouse: captured pieces change sides and can be dropped on any empty square (pawns not on
+//   the first or last rank). A captured promoted piece is held as a pawn.
+// - Suicide: captures are compulsory, the king is an ordinary piece that can be captured or
+//   promoted to, and there is no castling and no check.
+// - Losers: normal chess rules, but captures are compulsory.
 
 extension Position {
 
@@ -60,9 +67,9 @@ extension Position {
         return false
     }
 
-    /// Whether the side to move is in check.
+    /// Whether the side to move is in check. Never in Suicide, which has no check.
     public var isCheck: Bool {
-        guard let king = kingSquare(of: sideToMove) else { return false }
+        guard variant != .suicide, let king = kingSquare(of: sideToMove) else { return false }
         return isAttacked(king, by: sideToMove.opposite)
     }
 
@@ -72,13 +79,32 @@ extension Position {
     public func legalMoves() -> [Move] {
         var moves = [Move]()
         moves.reserveCapacity(48)
-        let king = kingSquare(of: sideToMove)
-        forEachPseudoLegalMove { move in
-            if leavesKingSafe(move, kingSquare: king) {
-                moves.append(move)
+        if variant == .suicide {
+            forEachPseudoLegalMove { moves.append($0) }
+        } else {
+            let king = kingSquare(of: sideToMove)
+            forEachPseudoLegalMove { move in
+                if leavesKingSafe(move, kingSquare: king) {
+                    moves.append(move)
+                }
+            }
+        }
+        if variant == .suicide || variant == .losers {
+            let captures = moves.filter(isCapture)
+            if !captures.isEmpty {
+                return captures
             }
         }
         return moves
+    }
+
+    /// Whether a move captures a piece, including en passant.
+    public func isCapture(_ move: Move) -> Bool {
+        guard case let .move(from, to, _) = move else { return false }
+        if board[to.index] != 0 {
+            return true
+        }
+        return to == enPassantSquare && from.file != to.file && self[from]?.kind == .pawn
     }
 
     /// The legal moves of the piece on `square`.
@@ -164,7 +190,24 @@ extension Position {
                 slides(from: from, Self.diagonalDirections, body)
             case .king:
                 steps(from: from, Self.kingSteps, body)
-                castlingMoves(from: from, body)
+                if variant != .suicide {
+                    castlingMoves(from: from, body)
+                }
+            }
+        }
+        if variant == .crazyhouse {
+            dropMoves(body)
+        }
+    }
+
+    private func dropMoves(_ body: (Move) -> Void) {
+        for kind in Hand.kinds where hand[Piece(sideToMove, kind)] > 0 {
+            for index in 0..<64 where board[index] == 0 {
+                let square = Square(index: index)
+                if kind == .pawn, square.rank == 0 || square.rank == 7 {
+                    continue
+                }
+                body(.drop(kind, at: square))
             }
         }
     }
@@ -206,9 +249,11 @@ extension Position {
         let startRank = sideToMove == .white ? 1 : 6
         let lastRank = sideToMove == .white ? 7 : 0
 
+        let promotions = variant == .suicide ? PieceKind.promotions + [.king] : PieceKind.promotions
+
         func add(_ to: Square) {
             if to.rank == lastRank {
-                for kind in PieceKind.promotions {
+                for kind in promotions {
                     body(.move(from: from, to: to, promotion: kind))
                 }
             } else {
@@ -284,11 +329,27 @@ extension Position {
             let code = board[from.index]
             let kind = PieceKind(rawValue: code & 7)
             var isCapture = board[to.index] != 0
+            if variant == .crazyhouse, let captured = Piece(code: board[to.index]) {
+                let held = isPromoted(to) ? .pawn : captured.kind
+                hand[Piece(us, held)] += 1
+            }
             board[from.index] = 0
             if kind == .pawn, to == enPassantSquare, from.file != to.file, !isCapture,
                let passed = Square(file: to.file, rank: from.rank) {
                 board[passed.index] = 0
                 isCapture = true
+                if variant == .crazyhouse {
+                    hand[Piece(us, .pawn)] += 1
+                }
+            }
+            if variant == .crazyhouse {
+                let fromBit: UInt64 = 1 << UInt64(from.index)
+                let toBit: UInt64 = 1 << UInt64(to.index)
+                let wasPromoted = promoted & fromBit != 0
+                promoted &= ~(fromBit | toBit)
+                if wasPromoted || promotion != nil {
+                    promoted |= toBit
+                }
             }
             if kind == .king, abs(to.file - from.file) == 2 {
                 let base = from.rank << 3
@@ -310,6 +371,7 @@ extension Position {
             halfmoveClock = kind == .pawn || isCapture ? 0 : halfmoveClock + 1
         case let .drop(kind, at):
             board[at.index] = Piece(us, kind).code
+            hand[Piece(us, kind)] -= 1
             enPassantSquare = nil
             halfmoveClock = kind == .pawn ? 0 : halfmoveClock + 1
         }
