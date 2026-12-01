@@ -18,4 +18,10 @@ xcodebuild -project SwiftChess.xcodeproj -scheme SwiftChess build
 
 Requires macOS 15 or later. The app builds the engine as a helper tool and runs it from `Contents/Helpers/sjeng`.
 
+The chess rules, notation and game files are in the `ChessCore` Swift package. Run its tests with:
+
+```sh
+swift test
+```
+
 See [PLAN.md](PLAN.md) for the porting plan.
