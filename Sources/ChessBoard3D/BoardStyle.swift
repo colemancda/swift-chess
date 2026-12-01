@@ -55,10 +55,27 @@ enum ChessResources {
 
     /// A resource by its path below `Resources`, such as "Meshes/king.usdc".
     static func url(_ path: String) -> URL? {
-        let url = Bundle.module.resourceURL?.appendingPathComponent("Resources").appendingPathComponent(path)
-        guard let url, FileManager.default.fileExists(atPath: url.path) else { return nil }
-        return url
+        guard let root else { return nil }
+        let url = root.appendingPathComponent(path)
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
+
+    /// The copied `Resources` folder. SwiftPM's build systems lay the resource bundle out
+    /// differently: the newer one puts it in `Contents/Resources/Resources`, the older one in a
+    /// flat bundle's `Resources`, where Foundation's `resourceURL` doesn't point. Every likely
+    /// place is tried until one holds the board mesh.
+    private static let root: URL? = {
+        let bundle = Bundle.module
+        let candidates = [
+            bundle.resourceURL?.appendingPathComponent("Resources"),
+            bundle.bundleURL.appendingPathComponent("Resources"),
+            bundle.bundleURL.appendingPathComponent("Contents/Resources/Resources"),
+            bundle.resourceURL,
+        ]
+        return candidates.compactMap { $0 }.first { candidate in
+            FileManager.default.fileExists(atPath: candidate.appendingPathComponent("Meshes/board.usdc").path)
+        }
+    }()
 
     static func pieceValues(_ style: BoardStyle) -> StyleValues {
         StyleValues(plist: url("Styles/\(style.rawValue)/Piece.plist"))
