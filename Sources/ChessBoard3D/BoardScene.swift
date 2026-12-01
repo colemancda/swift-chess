@@ -23,11 +23,21 @@ public final class ChessBoardScene {
     /// The position the pieces show.
     public private(set) var position: Position
 
-    /// The look of the board and pieces.
+    /// The look of the board.
     public var style: BoardStyle {
         didSet {
             guard style != oldValue else { return }
-            applyStyle()
+            boardNode.geometry?.materials = [Materials.board(style: style)]
+        }
+    }
+
+    /// The look of the pieces, which Chess lets you choose apart from the board.
+    public var pieceStyle: BoardStyle {
+        didSet {
+            guard pieceStyle != oldValue else { return }
+            for (piece, geometry) in pieceGeometries {
+                geometry.materials = [Materials.piece(piece.kind, color: piece.color, style: pieceStyle)]
+            }
         }
     }
 
@@ -75,9 +85,10 @@ public final class ChessBoardScene {
     private var hintNode: SCNNode?
     private var labelsFaceBlack = false
 
-    public init(position: Position = .standard, style: BoardStyle = .default) throws {
+    public init(position: Position = .standard, style: BoardStyle = .default, pieceStyle: BoardStyle? = nil) throws {
         self.position = position
         self.style = style
+        self.pieceStyle = pieceStyle ?? style
         camera = CameraRig()
         try buildScene()
         show(position)
@@ -225,7 +236,7 @@ public final class ChessBoardScene {
               let geometry = shared.copy() as? SCNGeometry else {
             return nil
         }
-        geometry.materials = [Materials.piece(piece.kind, color: piece.color, style: style)]
+        geometry.materials = [Materials.piece(piece.kind, color: piece.color, style: pieceStyle)]
         pieceGeometries[piece] = geometry
         return geometry
     }
@@ -241,13 +252,6 @@ public final class ChessBoardScene {
         geometry.materials = [Materials.contactShadow()]
         shadowGeometries[kind] = geometry
         return geometry
-    }
-
-    private func applyStyle() {
-        boardNode.geometry?.materials = [Materials.board(style: style)]
-        for (piece, geometry) in pieceGeometries {
-            geometry.materials = [Materials.piece(piece.kind, color: piece.color, style: style)]
-        }
     }
 
     // MARK: Scene
