@@ -8,6 +8,8 @@ public enum BoardHit: Hashable, Sendable {
     case square(Square)
     /// The board's frame, outside the squares.
     case frame
+    /// Crazyhouse: a piece held in hand, on the shelf beside the board.
+    case inHand(Piece)
 }
 
 extension ChessBoardScene {
@@ -24,8 +26,13 @@ extension ChessBoardScene {
             .searchMode: SCNHitTestSearchMode.closest.rawValue,
             .ignoreHiddenNodes: true,
         ])
-        if let result = results.first, let square = square(of: result.node) {
-            return .square(square)
+        if let result = results.first {
+            if let square = square(of: result.node) {
+                return .square(square)
+            }
+            if let piece = pieceInHand(of: result.node) {
+                return .inHand(piece)
+            }
         }
         guard let world = boardPoint(at: point, in: view) else { return nil }
         if let square = BoardLayout.square(at: world) {
