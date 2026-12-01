@@ -23,11 +23,16 @@ public enum Outcome: Hashable, Sendable {
     case fiftyMoveRule
     /// The same position has occurred three times with the same side to move.
     case threefoldRepetition
+    /// Losers and Suicide: `winner` has lost all its pieces (all but the king in Losers).
+    case lostAllPieces(winner: PieceColor)
+    /// Losers and Suicide: the game ended without a legal move and the rules give `winner` the
+    /// game: the stalemated side in Losers, the side with fewer pieces in Suicide.
+    case stalemateWin(winner: PieceColor)
 
     /// The PGN result this outcome gives.
     public var result: GameResult {
         switch self {
-        case let .checkmate(winner): .win(for: winner)
+        case let .checkmate(winner), let .lostAllPieces(winner), let .stalemateWin(winner): .win(for: winner)
         default: .draw
         }
     }
