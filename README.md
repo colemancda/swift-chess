@@ -25,3 +25,7 @@ swift test
 ```
 
 See [PLAN.md](PLAN.md) for the porting plan.
+
+## Licences
+
+SwiftChess's own code is under the MIT License ([LICENSE](LICENSE)). The 3D meshes, textures and style settings come from Apple's Chess under the Apple Sample Code License ([LICENSES/Apple-Sample-Code.txt](LICENSES/Apple-Sample-Code.txt)). The sjeng chess engine, which the app runs as a separate helper program, is under the GPL version 2 ([LICENSES/GPL-2.0.txt](LICENSES/GPL-2.0.txt)); its source is the `External/sjeng` submodule. [NOTICE.md](NOTICE.md) lists exactly which files come from where.
