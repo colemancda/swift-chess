@@ -42,13 +42,15 @@ struct PuzzleTests {
     ]
 
     @Test(arguments: forcedWins)
-    func findsTheForcedWin(_ puzzle: Puzzle) throws {
+    func findsTheForcedWin(_ puzzle: Puzzle) async throws {
         let position = try puzzle.position()
         // The answer, proved by brute force: a win in exactly this many moves.
-        #expect(ForcedWin.moves(position, limit: puzzle.winIn) == puzzle.winIn)
+        let proved = await onOwnThread { ForcedWin.moves(position, limit: puzzle.winIn) }
+        #expect(proved == puzzle.winIn)
 
-        let searcher = Searcher(limits: SearchLimits(depth: 2 * puzzle.winIn + 2, time: .seconds(60)))
-        let report = try #require(searcher.search(position))
+        // Bounded by depth alone, so a slow machine finds the same mate.
+        let limits = SearchLimits(depth: 2 * puzzle.winIn + 2, time: Self.noTimeLimit)
+        let report = try #require(await onOwnThread { Searcher(limits: limits).search(position) })
         #expect(report.isMate && report.score > 0)
         // The shortest win: a win in n moves comes with the nth move, 2n - 1 plies away, or in
         // Suicide and Losers with the forced reply to it, 2n plies away.
@@ -56,9 +58,13 @@ struct PuzzleTests {
         // And the engine's first move keeps the win just as close.
         let next = position.applyingUnchecked(report.bestMove)
         if puzzle.winIn > 1 {
-            #expect(Self.opponentLoses(next, within: puzzle.winIn - 1))
+            let stillLoses = await onOwnThread { Self.opponentLoses(next, within: puzzle.winIn - 1) }
+            #expect(stillLoses)
         }
     }
+
+    /// Long enough that only the depth limit ends a search, however slow the machine.
+    private static let noTimeLimit = Duration.seconds(3600)
 
     /// Whether every reply in `position` still lets the side that just moved win within `moves`.
     private static func opponentLoses(_ position: Position, within moves: Int) -> Bool {
@@ -96,9 +102,10 @@ struct PuzzleTests {
     ]
 
     @Test(arguments: tactics)
-    func playsTheTactic(_ tactic: Tactic) throws {
+    func playsTheTactic(_ tactic: Tactic) async throws {
         let position = try Position(fen: tactic.fen)
-        let report = try #require(Searcher(limits: SearchLimits(depth: 6, time: .seconds(60))).search(position))
+        let limits = SearchLimits(depth: 6, time: Self.noTimeLimit)
+        let report = try #require(await onOwnThread { Searcher(limits: limits).search(position) })
         if !tactic.answers.isEmpty {
             #expect(tactic.answers.contains(report.bestMove.coordinate))
             #expect(report.score >= tactic.gain)
