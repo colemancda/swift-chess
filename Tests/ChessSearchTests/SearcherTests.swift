@@ -5,13 +5,17 @@ import Testing
 /// The search on positions with a known answer. The positions were set up for these tests.
 struct SearcherTests {
 
-    private func search(_ fen: String, variant: Variant = .normal, depth: Int, hand: [Piece] = []) throws -> SearchReport {
+    /// Long enough that only the depth limit ends a search, however slow the machine.
+    private static let noTimeLimit = Duration.seconds(3600)
+
+    private func search(_ fen: String, variant: Variant = .normal, depth: Int, hand: [Piece] = []) async throws -> SearchReport {
         var position = try Position(fen: fen, variant: variant)
         for piece in hand {
             position.setCountInHand(piece, position.countInHand(piece) + 1)
         }
-        let searcher = Searcher(limits: SearchLimits(depth: depth, time: .seconds(60)))
-        return try #require(searcher.search(position))
+        let root = position
+        let limits = SearchLimits(depth: depth, time: Self.noTimeLimit)
+        return try #require(await onOwnThread { Searcher(limits: limits).search(root) })
     }
 
     private func move(_ coordinate: String) -> Move {
@@ -20,20 +24,20 @@ struct SearcherTests {
 
     // MARK: Mates
 
-    @Test func queenTakesF7MateInOne() throws {
-        let report = try search("r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4", depth: 2)
+    @Test func queenTakesF7MateInOne() async throws {
+        let report = try await search("r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4", depth: 2)
         #expect(report.bestMove == move("h5f7"))
     }
 
-    @Test func seesItIsMated() throws {
+    @Test func seesItIsMated() async throws {
         // Black to move, and White mates next move whatever Black does.
-        let report = try search("7k/R7/8/2p5/8/8/8/1R4K1 b - - 0 1", depth: 3)
+        let report = try await search("7k/R7/8/2p5/8/8/8/1R4K1 b - - 0 1", depth: 3)
         #expect(report.isMate && report.score < 0)
     }
 
-    @Test func avoidsStalemateWhenWinning() throws {
+    @Test func avoidsStalemateWhenWinning() async throws {
         // Qb6 or Qc7 would stalemate the king on a8; White should keep winning instead.
-        let report = try search("k7/8/1K6/8/8/8/8/2Q5 w - - 0 1", depth: 3)
+        let report = try await search("k7/8/1K6/8/8/8/8/2Q5 w - - 0 1", depth: 3)
         let after = try Position(fen: "k7/8/1K6/8/8/8/8/2Q5 w - - 0 1").applying(report.bestMove)
         #expect(!after.isStalemate)
         #expect(report.score > 500)
@@ -59,9 +63,9 @@ struct SearcherTests {
     // MARK: Variants
 
     /// Crazyhouse: a queen in hand mates by dropping next to the king.
-    @Test func crazyhouseDropMate() throws {
+    @Test func crazyhouseDropMate() async throws {
         let start = try Position(fen: "k7/8/1K6/8/8/8/8/8 w - - 0 1", variant: .crazyhouse)
-        let report = try search(start.fen, variant: .crazyhouse, depth: 2, hand: [Piece(.white, .queen)])
+        let report = try await search(start.fen, variant: .crazyhouse, depth: 2, hand: [Piece(.white, .queen)])
         guard case let .drop(kind, _) = report.bestMove else {
             Issue.record("Expected a drop, got \(report.bestMove)")
             return
@@ -73,11 +77,12 @@ struct SearcherTests {
     }
 
     @Test(arguments: Variant.allCases)
-    func playsLegalGames(_ variant: Variant) throws {
+    func playsLegalGames(_ variant: Variant) async throws {
         var game = try Game(variant: variant)
         for ply in 0..<40 where !game.isOver {
-            let searcher = Searcher(limits: SearchLimits(depth: 2, time: .seconds(5), noise: 20, seed: UInt64(ply)))
-            let report = try #require(searcher.search(game.position))
+            let limits = SearchLimits(depth: 2, time: .seconds(5), noise: 20, seed: UInt64(ply))
+            let position = game.position
+            let report = try #require(await onOwnThread { Searcher(limits: limits).search(position) })
             try game.play(report.bestMove)
         }
         #expect(game.moves.count > 0)
@@ -102,10 +107,13 @@ struct SearcherTests {
         #expect(report.depth >= 1)
     }
 
-    @Test func reportsEachIteration() throws {
-        var depths = [Int]()
-        let searcher = Searcher(limits: SearchLimits(depth: 4, time: .seconds(30))) { depths.append($0.depth) }
-        _ = searcher.search(.standard)
+    @Test func reportsEachIteration() async throws {
+        let depths = await onOwnThread {
+            var depths = [Int]()
+            let searcher = Searcher(limits: SearchLimits(depth: 4, time: Self.noTimeLimit)) { depths.append($0.depth) }
+            _ = searcher.search(.standard)
+            return depths
+        }
         #expect(depths == [1, 2, 3, 4])
     }
 
