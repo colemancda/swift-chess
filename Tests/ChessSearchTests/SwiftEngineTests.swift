@@ -124,12 +124,12 @@ struct SwiftEngineTests {
         let clock = ContinuousClock()
         let asked = clock.now
         await engine.send([.moveNow])
-        _ = try await log.next(timeout: .seconds(2), isMove)
+        _ = try await log.next(isMove)
         // The search checks for a stop every 1,024 positions, and stops within 100 ms in the
         // app. Tests run in parallel in a debug build, with other tests' searches on threads of
-        // their own, so a CI runner with few cores can take a few times longer. A depth-30
-        // search left to run would take far longer than a second.
-        #expect(clock.now - asked < .seconds(1))
+        // their own, so an iOS Simulator on a CI runner with few cores can take seconds. A
+        // depth-30 search left to run would use its whole 256 seconds.
+        #expect(clock.now - asked < .seconds(10))
         await engine.stop()
     }
 
