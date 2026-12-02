@@ -1,6 +1,6 @@
 # Linux port plan
 
-The goal is SwiftChess on Linux, on the `feature/linux` branch, and then as a [PortMaster](https://portmaster.games) port for Linux handhelds.
+The goal is SwiftChess on Linux, on the `feature/linux` branch, and then as a [PortMaster](https://portmaster.games) port for Linux handhelds. The handheld it is tested on is the **Retroid Pocket 5**, running ROCKNIX. The engine is **sjeng** everywhere on Linux, as on the Mac.
 
 - **The board:** [PureSwift/swift-scene](https://github.com/PureSwift/swift-scene) draws it in place of SceneKit.
 - **The app:** [PureSwift/Cacao](https://github.com/PureSwift/Cacao)'s SwiftUI, drawn with SDL3, runs it in place of Apple's SwiftUI.
@@ -8,7 +8,7 @@ The goal is SwiftChess on Linux, on the `feature/linux` branch, and then as a [P
 
 This replaces Part B (§12) of [PLAN.md](PLAN.md). Here, as in Part B, **what swift-scene or Cacao lacks is added there first**, upstream, and is not worked around in this repository.
 
-The branch starts from `ios-port`. It needs `ChessSearch` (SwiftEngine), the `EngineConnection` seam in `ChessEngine`, and the platform split in `ChessBoard3D` and the app, all of which are on that branch.
+The branch starts from `ios-port`. It needs the `EngineConnection` seam in `ChessEngine` and the platform split in `ChessBoard3D` and the app, both of which are on that branch.
 
 ## Where things stand (read on 2026-12-02)
 
@@ -17,7 +17,7 @@ The branch starts from `ios-port`. It needs `ChessSearch` (SwiftEngine), the `En
 | `ChessCore`, `ChessEngine`, `ChessGame`, `ChessSearch` | Build and pass on Linux (CI, `swift:6.2-noble`) | The toolchain moves to Swift 6.4, which Cacao and swift-scene need |
 | `ChessBoard3D` | SceneKit only; builds empty on Linux | Builds on swift-scene, with a Cacao host view |
 | App (`App/`) | Built only by `SwiftChess.xcodeproj`, with macOS and iOS branches | Also built by a SwiftPM executable on Linux, with a Linux branch |
-| sjeng | Builds on Linux (11.2.3), run with swift-subprocess | Bundled on the desktop; SwiftEngine alone on PortMaster |
+| sjeng | Builds on Linux (11.2.3), run with swift-subprocess | Built static and bundled as a separate program, on the desktop and on PortMaster |
 
 ### swift-scene (master `cb18ca1`)
 
@@ -76,8 +76,8 @@ The Static Linux SDK links everything statically against musl. A fully static mu
   SDL3, Cairo, fontconfig, FreeType and HarfBuzz are built static for musl.
 - **Where to try them:**
   - Debian 13 under X11 and Wayland, with Mesa;
-  - an `aarch64` board under KMSDRM;
-  - a PortMaster device.
+  - the Retroid Pocket 5 under ROCKNIX: KMSDRM, with Mesa's Freedreno driver for its Adreno 650.
+- **sjeng:** also build it with the same SDK for both architectures, and check that swift-subprocess launches it and talks to it.
 - **If static musl can't reach the GPU,** fall back to one of these, in order:
   1. **SDK `-static-stdlib` on glibc:** build with Swift's Linux SDK and `-static-stdlib`, against an old sysroot (for example Debian 11, glibc 2.31). Swift and every library we build are static; glibc, libdl and the GPU stack stay dynamic. This is what PortMaster's `min_glibc` field expects.
   2. **Static musl with a dynamic loader shim:** most likely not worth it.
@@ -85,7 +85,7 @@ The Static Linux SDK links everything statically against musl. A fully static mu
   Write the decision and its measurements into this plan.
 - **The SDK:** pin one Swift 6.4 toolchain and its matching Static Linux SDK. Record both in a script, `Scripts/linux-sdk.sh`, which installs them.
 
-**Done when:** the decision is recorded, and the spike window shows on Debian `x86_64` and on an `aarch64` device, built by the chosen method.
+**Done when:** the decision is recorded, and the spike window shows on Debian `x86_64` and on the Retroid Pocket 5, built by the chosen method, and sjeng answers a move on both.
 
 ### L1: the package on Linux with Swift 6.4 (S)
 
@@ -116,7 +116,7 @@ The Static Linux SDK links everything statically against musl. A fully static mu
 6. **`SCNShape`:** a flat or extruded path.
 7. **Shadow maps** in `OpenGLRenderer`, for directional and spot lights, with PCF soft edges:
    - Must run on GLES 3.0.
-   - A quality setting chooses the map size, from 512 for handhelds to 2048.
+   - A quality setting chooses the map size, from 1024 to 2048.
 8. **Image-based lighting:**
    - Diffuse irradiance from the cube strip.
    - Specular from prefiltered mipmaps, with a GLES 3.0 path.
@@ -173,9 +173,9 @@ The Static Linux SDK links everything statically against musl. A fully static mu
   - `NSAccessibility.post`;
   - the About panel, whose credits become a Licences page as on iOS.
 - **Engine:**
-  - The desktop build bundles a static `sjeng` in `libexec/`, found by `EngineLocator`, with SwiftEngine as the default.
-  - The Settings choice between them is the same as on macOS.
-  - `sjeng` keeps running as a separate process, which keeps the app MIT.
+  - sjeng, as on the Mac: `GameSession.makeEngine` takes its sjeng branch on Linux too (`os(macOS) || os(Linux)`).
+  - A static `sjeng` is bundled in `libexec/` and found by `EngineLocator`, with `normal.opn` and `sjeng.rc` copied into its working directory, as on the Mac.
+  - It keeps running as a separate process, which keeps the app MIT. The GPL text and a link to sjeng's source ship beside it.
 - **Data:** settings, the engine's working directory and autosaves go under the XDG directories.
 - **Packaging:**
   - **Tarball:** `swiftchess-<version>-linux-<arch>.tar.gz` with `bin/swiftchess`, `libexec/sjeng`, `share/swiftchess/` (resources), and `LICENSES/` and `NOTICE.md`.
@@ -195,10 +195,10 @@ The Static Linux SDK links everything statically against musl. A fully static mu
 - **Port layout,** following PortMaster-New's structure, checked with `tools/build_release.py --do-check`:
   - `ports/swiftchess/` holds `port.json`, `README.md`, `screenshot.png`, `gameinfo.xml`, `SwiftChess.sh`, and `swiftchess/` with the binaries for each architecture and `licenses/`.
   - **`port.json`:**
-    - `arch` lists `aarch64` and `x86_64`. The Static Linux SDK has no `armhf`.
+    - `arch` lists `aarch64`, the Retroid Pocket 5's. `x86_64` can follow. The Static Linux SDK has no `armhf`.
     - `rtr` is true, since nothing else is needed.
     - `min_glibc` is set only if L0 chose the glibc fallback.
-    - `reqs` notes GLES 3.0.
+    - `reqs` notes GLES 3.0, and that the port is tested only on the Retroid Pocket 5.
 - **`SwiftChess.sh`:**
   - Sources `control.txt`, sets `SDL_GAMECONTROLLERCONFIG`, and points `XDG_DATA_HOME` and `XDG_CONFIG_HOME` into `$GAMEDIR/conf`.
   - Runs under `pm_platform_helper` and ends with `pm_finish`, as the DreamChess port does.
@@ -209,18 +209,12 @@ The Static Linux SDK links everything statically against musl. A fully static mu
   - Start: the game menu. Select: a hint.
 
   Native gamepad navigation in Cacao (L4 follow-up) can replace gptokeyb later.
-- **Small screens:** a compact layout for 640×480, 720×720 and 1280×720. The move log is hidden by default and the status line overlays the board.
-- **Performance:** a "handheld" quality preset:
-  - shadow map 512 or off;
-  - no MSAA;
-  - IBL at low resolution;
-  - render at screen resolution.
-
-  SwiftEngine's levels are capped by time, so a Cortex-A35 or A55 answers within the level's limit. Measure on an RK3326 (Mali-G31) and an H700 device.
-- **Engine:** SwiftEngine only, so the port is one binary with no GPL part. sjeng stays a desktop option.
-- **Licences:** MIT for this code; the Apple Sample Code Licence for Chess's meshes and textures; and the licences of SDL3, Cairo, fontconfig, FreeType and HarfBuzz, which are statically linked. Check with the PortMaster crew that Apple's licence is acceptable before submitting.
-- **Submit:** a pull request to `PortsMaster/PortMaster-New` from a fork with Actions disabled, after tests on at least two devices with different custom firmware (for example ROCKNIX and ArkOS).
-- **Done when:** the port installs from PortMaster and plays a full game on two devices.
+- **Screen:** the Retroid Pocket 5's 5.5-inch 1920×1080 panel, landscape. The move log is hidden by default, and the status line overlays the board. Text and touch targets are sized for the small, dense screen. Its touch screen works as on iOS.
+- **Performance:** the Snapdragon 865 and Adreno 650 can run the full look, but 1080p is a lot of pixels to read back each frame. Use the dma-buf path from L2, or render the board at 720p and scale it up. Measure frame time and battery against the desktop preset.
+- **Engine:** sjeng, bundled as a static `aarch64` program beside the app, as on the desktop. Its working directory and learning files go into `$GAMEDIR/conf`. The port's `licenses/` folder carries the GPL v2 and the sjeng source link.
+- **Licences:** MIT for this code; the Apple Sample Code Licence for Chess's meshes and textures; and the licences of SDL3, Cairo, fontconfig, FreeType and HarfBuzz, which are statically linked. Also sjeng's GPL v2. Check with the PortMaster crew that Apple's licence is acceptable before submitting.
+- **Submit:** a pull request to `PortsMaster/PortMaster-New` from a fork with Actions disabled, after testing on the Retroid Pocket 5 under ROCKNIX.
+- **Done when:** the port installs from PortMaster and plays a full game against sjeng on the Retroid Pocket 5.
 
 ## Order
 
@@ -239,13 +233,11 @@ L2 and L4 are in separate repositories and can run at the same time. Within L2, 
 ## Risks
 
 - **GPU access from a static binary** (L0). This is the biggest unknown; the fallback costs a sysroot and a `min_glibc`.
-- **GLES 3.0 on handhelds.** RK3326, H700 and RK3566 devices have it through `libmali` or Panfrost. Some older devices have only GLES 2.0, which swift-scene doesn't target; the port lists GLES 3.0 as a requirement rather than adding a GLES 2.0 path.
-- **Frame copy cost.** Reading back 1080p RGBA each frame is about 8 MB. It is fine at handheld resolutions, and it is why the dma-buf path is in L2.
+- **Other handhelds.** The Retroid Pocket 5's Adreno 650 has GLES 3.2 and Vulkan through Mesa. Other PortMaster devices are untested: some have only GLES 2.0, which swift-scene doesn't target, and smaller screens. The port lists GLES 3.0 as a requirement and doesn't claim them.
+- **Frame copy cost.** Reading back 1080p RGBA each frame is about 8 MB. That is the Retroid Pocket 5's own resolution, which is why the dma-buf path is in L2.
 - **Two GL users in one process.** Cacao's SDL renderer and swift-scene's GL context share one SDL instance. L0 checks this with Cacao on its OpenGL and Vulkan backends.
 - **Upstream timing.** L2 and L4 land in other repositories. This repository pins revisions, never branches, once each step is done.
 - **Apple asset licence on PortMaster.** If it isn't accepted, the port ships without Chess's meshes and textures, using swift-scene primitives or new meshes.
 
-## Open questions
-
-- Which handhelds are available for testing in L6?
-- Should the Linux desktop default to SwiftEngine (one binary, no subprocess) or to sjeng (as on macOS)? This plan assumes SwiftEngine.
+- **sjeng's slow Suicide and Losers endgames** (PLAN.md §13) last longer on a handheld CPU. A time limit per move (`st`) is the likely fix, on every platform.
+- **ROCKNIX on the Retroid Pocket 5.** Its support for the SM8250 is newer than for the Rockchip devices, so check the Mesa version, display and input there early in L0.
