@@ -18,6 +18,17 @@ jobs:
       - name: Build the app
         run: xcodebuild -project SwiftChess.xcodeproj -scheme SwiftChess -configuration Debug build
 
+  ios:
+    name: iOS
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      # Builds the iOS app unsigned and runs the package's tests on an iPhone simulator.
+      - name: Build the app and test the package
+        run: Scripts/test-ios.sh
+
   linux:
     name: Linux
     runs-on: ubuntu-latest
