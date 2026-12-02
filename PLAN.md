@@ -428,6 +428,8 @@ Steps 1, 2 and 3 don't depend on each other and can run in parallel. Standard ch
 
 ## 12. Part B (after the MVP): Linux
 
+**Superseded by [PLAN-Linux.md](PLAN-Linux.md),** which builds on swift-scene and Cacao and adds a PortMaster port. The notes below are kept for history.
+
 The plan is to reuse everything except the macOS app target, and to add what's missing to swift-scene rather than working around it here.
 
 - **Already portable:** `ChessCore`, `ChessEngine` and `ChessGame`, which CI builds on Linux from Part A on.
