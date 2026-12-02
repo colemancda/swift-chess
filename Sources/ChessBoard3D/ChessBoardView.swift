@@ -47,7 +47,7 @@ public struct ChessBoardView {
         self.interaction = interaction
     }
 
-    private func makeView() -> BoardSceneView {
+    @MainActor private func makeView() -> BoardSceneView {
         let view = BoardSceneView(board: board)
         view.interaction = interaction
         return view
