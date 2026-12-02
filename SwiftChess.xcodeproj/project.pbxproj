@@ -60,6 +60,8 @@
 		F6FE114B5E9E5FE4429516B9 /* ChessBoard3D in Frameworks */ = {isa = PBXBuildFile; productRef = B4A3D2062B63621399E6DADE /* ChessBoard3D */; };
 		11C335B78630C197320733C3 /* ChessGame in Frameworks */ = {isa = PBXBuildFile; productRef = E3E2410FAC09C1224AADF96E /* ChessGame */; };
 		61E2692B43342D54A92211CD /* ChessSearch in Frameworks */ = {isa = PBXBuildFile; productRef = 3936DDE3A7D0A964DC6BF28D /* ChessSearch */; };
+		34A893F76ADE0102E172A295 /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = 7318FD5D2F0099187BA09CB4 /* LICENSE */; };
+		E522B3BD3C5DD87F47052E9D /* Apple-Sample-Code.txt in Resources */ = {isa = PBXBuildFile; fileRef = 7F96C5AB49423796130BBA24 /* Apple-Sample-Code.txt */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -113,6 +115,8 @@
 		FA23E49C9C7A08D213EDF909 /* GameSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameSession.swift; sourceTree = "<group>"; };
 		FE7B65C3E196BF6488952C0A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		CD8D9ABC1756B20DB6382E40 /* SwiftChess.app */ = {isa = PBXFileReference; includeInIndex = 0; explicitFileType = wrapper.application; path = SwiftChess.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		7318FD5D2F0099187BA09CB4 /* LICENSE */ = {isa = PBXFileReference; lastKnownFileType = text; path = LICENSE; sourceTree = SOURCE_ROOT; };
+		7F96C5AB49423796130BBA24 /* Apple-Sample-Code.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "LICENSES/Apple-Sample-Code.txt"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -126,8 +130,9 @@
 		378C8C307F96C89C70AB1AD7 /* App */ = {isa = PBXGroup; children = (1A601EB46E7C80B6993D45CB /* ChessApp.swift */, 6775118ED765E8126FE3573B /* GameDocument.swift */, 4B709D1A7440FB9478ACACAB /* GameInfoSheet.swift */, 508C448E94DE6D50EE8F46F6 /* GameLogView.swift */, FA23E49C9C7A08D213EDF909 /* GameSession.swift */, A3B78B0DE2113FEE9788ACF3 /* GameWindow.swift */, 36079E3564BC9AE22CAA0B6E /* NewGameSheet.swift */, 90041675E9A4AF82ED19C370 /* SettingsView.swift */, 4FC5666765A38D3B84EC663B /* Assets.xcassets */, DA2EA42E160860A3648C897A /* Credits.html */, FE7B65C3E196BF6488952C0A /* Info.plist */, F883C808BF634B16CEF92983 /* SwiftChess.entitlements */, ); path = App; sourceTree = "<group>"; };
 		49108901BA9D37D35762520D /* Products */ = {isa = PBXGroup; children = (98F020B5F8517167D4549A62 /* SwiftChess.app */, CD8D9ABC1756B20DB6382E40 /* SwiftChess.app */, D5EB2FBCAB3392DDD7957E7A /* sjeng */, ); name = Products; sourceTree = "<group>"; };
 		4AEE783D52D7E19765F173D5 /* CSjeng */ = {isa = PBXGroup; children = (26B1AF5D9FBF2C17D0426102 /* attacks.c */, C7918F369909C6F614013E32 /* blob2.c */, 3054201663C494CA5528BED0 /* book.c */, 36638881081F6CF7F05BD474 /* crazy.c */, 7A4C03EE89C978E1D88AE726 /* draw.c */, 72AF6E2C8B495A55B1D27056 /* ecache.c */, E4B9BE662527BF09B9F72B00 /* epd.c */, C9B32F8DE388AF564A4F10EC /* eval.c */, B0941C7B4F7F7619B4B59DBC /* learn.c */, 8E33DC8E34B95D68C359EDD4 /* leval.c */, 6A3E4CE8FD57F054EB3426AF /* moves.c */, 8E2AB77D49F856FA73F85F89 /* neval.c */, B1AF69DEE15882DDF01E924A /* newbook.c */, 45F946B9F0145116D4FA5FEC /* partner.c */, 8B55819C3B980A0DD426B4C5 /* proof.c */, 13E11DB388267F0D585B987D /* rcfile.c */, E3F7362F510E4D0FF90C615F /* search.c */, A8566FFDC0E18AFA2E18EDAE /* see.c */, 5DD47946892B281B90426D46 /* segtb.c */, A41C054F8AAE9355CB503F84 /* seval.c */, CADF8EC9698BB37D743FE40F /* sjeng.c */, E267B084295C748BBA6EF01C /* ttable.c */, 38C01A279DD84860D520D45F /* utils.c */, ); name = CSjeng; path = External/sjeng/Sources/CSjeng; sourceTree = "<group>"; };
-		CD842F8ACDA6DB0F9356BED2 = {isa = PBXGroup; children = (378C8C307F96C89C70AB1AD7 /* App */, 17B0C606FE3FFE987372BF44 /* Helper */, E500A5EEC2F4E5738763826D /* Engine Resources */, 4AEE783D52D7E19765F173D5 /* CSjeng */, 49108901BA9D37D35762520D /* Products */, ); sourceTree = "<group>"; };
+		CD842F8ACDA6DB0F9356BED2 = {isa = PBXGroup; children = (378C8C307F96C89C70AB1AD7 /* App */, C2322E4F2DC032A1282B560A /* Licences */, 17B0C606FE3FFE987372BF44 /* Helper */, E500A5EEC2F4E5738763826D /* Engine Resources */, 4AEE783D52D7E19765F173D5 /* CSjeng */, 49108901BA9D37D35762520D /* Products */, ); sourceTree = "<group>"; };
 		E500A5EEC2F4E5738763826D /* Engine Resources */ = {isa = PBXGroup; children = (F17426D5659E51E748B51E99 /* normal.opn */, B2CDC784D3DDBEFB34AA6BDD /* sjeng.rc */, ); name = "Engine Resources"; path = Resources/sjeng; sourceTree = "<group>"; };
+		C2322E4F2DC032A1282B560A /* Licences */ = {isa = PBXGroup; children = (7318FD5D2F0099187BA09CB4 /* LICENSE */, 7F96C5AB49423796130BBA24 /* Apple-Sample-Code.txt */, ); name = Licences; sourceTree = "<group>"; };
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -142,7 +147,7 @@
 
 /* Begin PBXResourcesBuildPhase section */
 		B3CD4E14560BE6FC4B5990E0 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (3ADFE9098D240C2BA04675A9 /* normal.opn in Resources */, F2D30E76FF12CA90DA32EB7E /* sjeng.rc in Resources */, EE8109E72BE32570FF89FBF0 /* Credits.html in Resources */, 25C99A74CA1DECDF60F4E06B /* Assets.xcassets in Resources */, ); runOnlyForDeploymentPostprocessing = 0; };
-		BA17B02B3637A7E4A930F95E /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (EE30CA4AD47BC2175906AA49 /* Assets.xcassets in Resources */, ); runOnlyForDeploymentPostprocessing = 0; };
+		BA17B02B3637A7E4A930F95E /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (EE30CA4AD47BC2175906AA49 /* Assets.xcassets in Resources */, 34A893F76ADE0102E172A295 /* LICENSE in Resources */, E522B3BD3C5DD87F47052E9D /* Apple-Sample-Code.txt in Resources */, ); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
