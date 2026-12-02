@@ -27,7 +27,9 @@ struct GameInfoSheet: View {
             }
         }
         .formStyle(.grouped)
+        #if os(macOS)
         .frame(width: 380)
+        #endif
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button("Cancel") { dismiss() }
