@@ -8,6 +8,7 @@ struct SettingsView: View {
     @AppStorage(SettingsKey.pieceStyle) private var pieceStyle = BoardStyle.default.rawValue
     @AppStorage(SettingsKey.showsEdgeNotation) private var showsEdgeNotation = true
     @AppStorage(SettingsKey.turnsToSideToMove) private var turnsToSideToMove = true
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         Form {
@@ -25,6 +26,15 @@ struct SettingsView: View {
             Toggle("Turn the board to the side to move when two people play", isOn: $turnsToSideToMove)
         }
         .formStyle(.grouped)
+        #if os(macOS)
         .frame(width: 420)
+        #else
+        .navigationTitle("Settings")
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Done") { dismiss() }
+            }
+        }
+        #endif
     }
 }
