@@ -1,8 +1,11 @@
-// Draws SwiftChess's app icon and writes the macOS app icon set.
+// Draws SwiftChess's app icon and writes the app icon set: the macOS sizes, and one 1024 × 1024
+// iOS icon.
 //
 //     swift Scripts/make-icon.swift [output directory]
 //
-// The output directory defaults to App/Assets.xcassets/AppIcon.appiconset. The icon is drawn
+// The output directory defaults to App/Assets.xcassets/AppIcon.appiconset. The iOS icon is
+// drawn full bleed and opaque, without the Mac tile's rounded corners and shadow: iOS masks the
+// corners itself and rejects icons with transparency. The icon is drawn
 // entirely in code: a rounded tile, a wooden board in perspective and an ivory pawn. It uses no
 // artwork from Apple's Chess and no SF Symbols.
 
@@ -137,6 +140,18 @@ func drawPawn(_ context: CGContext) {
 
 }
 
+/// The iOS icon: the tile's contents, scaled up so the tile fills the square.
+func drawFullBleedIcon(in context: CGContext) {
+    let scale = canvas / 824
+    context.translateBy(x: canvas / 2, y: canvas / 2)
+    context.scaleBy(x: scale, y: scale)
+    context.translateBy(x: -canvas / 2, y: -canvas / 2)
+    linearGradient(context, [color(0x5B3A24), color(0x2E1C11)], from: CGPoint(x: 0, y: 924), to: CGPoint(x: 0, y: 100))
+    drawBoard(context)
+    drawPawn(context)
+    linearGradient(context, [color(0xFFFFFF, 0.10), color(0xFFFFFF, 0)], from: CGPoint(x: 0, y: 924), to: CGPoint(x: 0, y: 700))
+}
+
 func drawIcon(in context: CGContext) {
     // Drop shadow of the tile, as macOS icons have.
     context.saveGState()
@@ -159,7 +174,7 @@ func drawIcon(in context: CGContext) {
 
 // MARK: Output
 
-func render(size: Int) -> Data {
+func render(size: Int, fullBleed: Bool = false) -> Data {
     let context = CGContext(
         data: nil,
         width: size,
@@ -167,11 +182,15 @@ func render(size: Int) -> Data {
         bitsPerComponent: 8,
         bytesPerRow: 0,
         space: CGColorSpace(name: CGColorSpace.sRGB)!,
-        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        bitmapInfo: fullBleed ? CGImageAlphaInfo.noneSkipLast.rawValue : CGImageAlphaInfo.premultipliedLast.rawValue
     )!
     context.interpolationQuality = .high
     context.scaleBy(x: CGFloat(size) / canvas, y: CGFloat(size) / canvas)
-    drawIcon(in: context)
+    if fullBleed {
+        drawFullBleedIcon(in: context)
+    } else {
+        drawIcon(in: context)
+    }
     let image = context.makeImage()!
     return NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])!
 }
@@ -188,6 +207,9 @@ for points in [16, 32, 128, 256, 512] {
         images.append(["idiom": "mac", "size": "\(points)x\(points)", "scale": "\(scale)x", "filename": name])
     }
 }
+try render(size: 1024, fullBleed: true).write(to: output.appendingPathComponent("icon_ios_1024.png"))
+images.append(["idiom": "universal", "platform": "ios", "size": "1024x1024", "filename": "icon_ios_1024.png"])
+
 let contents: [String: Any] = ["images": images, "info": ["author": "xcode", "version": 1]]
 let json = try JSONSerialization.data(withJSONObject: contents, options: [.prettyPrinted, .sortedKeys])
 try json.write(to: output.appendingPathComponent("Contents.json"))
