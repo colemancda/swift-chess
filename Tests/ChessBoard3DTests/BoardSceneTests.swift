@@ -1,5 +1,4 @@
-#if canImport(SceneKit) && canImport(AppKit)
-import AppKit
+#if canImport(SceneKit)
 import ChessCore
 import Foundation
 import SceneKit
@@ -99,7 +98,7 @@ struct BoardSceneTests {
         let view = view(for: board)
         let slot = HandShelf.position(of: Piece(.white, .pawn)) + SIMD3(0, 3, 0)
         let point = view.projectPoint(SCNVector3(slot))
-        #expect(board.hit(at: CGPoint(x: point.x, y: point.y), in: view) == .inHand(Piece(.white, .pawn)))
+        #expect(board.hit(at: point.viewPoint, in: view) == .inHand(Piece(.white, .pawn)))
         board.selectedInHand = Piece(.white, .pawn)
         board.selectedInHand = nil
     }
@@ -141,6 +140,32 @@ struct BoardSceneTests {
         #expect(rig.distance == CameraRig.distanceRange.upperBound)
         rig.face(.black, duration: 0)
         #expect(rig.facingColor == .black)
+        rig.reset()
+        #expect(rig.facingColor == .black)
+        #expect(rig.elevation == CameraRig.defaultElevation && rig.distance == CameraRig.defaultDistance)
+    }
+
+    @Test func narrowViewsWidenTheCamera() throws {
+        let rig = CameraRig()
+        let camera = try #require(rig.node.camera)
+        rig.fit(aspectRatio: 16 / 9)
+        #expect(camera.projectionDirection == .vertical && camera.fieldOfView == 35)
+        // An iPhone held upright shows the width a view of the narrowest ratio would.
+        rig.fit(aspectRatio: 0.46)
+        #expect(camera.projectionDirection == .horizontal)
+        let shown = 2 * tan(Float(camera.fieldOfView) / 2 * .pi / 180)
+        let expected = 2 * tan(CameraRig.fieldOfView / 2 * .pi / 180) * CameraRig.narrowestAspectRatio
+        #expect(abs(shown - expected) < 0.001)
+        #expect(rig.elevation == CameraRig.narrowElevation && rig.distance == CameraRig.narrowDistance)
+        rig.reset()
+        #expect(rig.elevation == CameraRig.narrowElevation)
+        // A camera the person moved stays where it is when the view changes shape.
+        rig.orbit(azimuth: 0, elevation: -20)
+        rig.fit(aspectRatio: 16 / 9)
+        #expect(rig.elevation == CameraRig.narrowElevation - 20)
+        #expect(camera.projectionDirection == .vertical)
+        rig.reset()
+        #expect(rig.elevation == CameraRig.defaultElevation && rig.distance == CameraRig.defaultDistance)
     }
 
     // MARK: Picking
@@ -158,10 +183,10 @@ struct BoardSceneTests {
         for name in ["a1", "h1", "a8", "h8", "d4", "e5", "e1"] {
             let square = Square(name)!
             let point = view.projectPoint(SCNVector3(BoardLayout.center(of: square)))
-            #expect(board.hit(at: CGPoint(x: point.x, y: point.y), in: view) == .square(square), "\(name)")
+            #expect(board.hit(at: point.viewPoint, in: view) == .square(square), "\(name)")
         }
         let frame = view.projectPoint(SCNVector3(45, 0, 0))
-        #expect(board.hit(at: CGPoint(x: frame.x, y: frame.y), in: view) == .frame)
+        #expect(board.hit(at: frame.viewPoint, in: view) == .frame)
         #expect(board.hit(at: CGPoint(x: 2, y: 598), in: view) == nil)
     }
 
@@ -170,7 +195,7 @@ struct BoardSceneTests {
         let view = view(for: board)
         let target = SIMD3<Float>(12, 0, -7)
         let projected = view.projectPoint(SCNVector3(target))
-        let point = try #require(board.boardPoint(at: CGPoint(x: projected.x, y: projected.y), in: view))
+        let point = try #require(board.boardPoint(at: projected.viewPoint, in: view))
         #expect(abs(point.x - target.x) < 0.05 && abs(point.z - target.z) < 0.05)
     }
 }
