@@ -237,16 +237,32 @@ The app now runs on the iPhone 18 Pro simulator and on your iPhone 18 Pro, playi
 
 **Slow document browser in the simulator:** the browser took 10–20 seconds to appear, and a new game took 40 seconds to 2 minutes to open. The app was idle meanwhile: under a second of CPU, waiting on the system's document services. It still needs checking on the phone.
 
-### I6: finishing
+### I6: finishing — done
 
-- **Manual checks on the iPhone 18 Pro:**
-  - a full game against each level band;
-  - Crazyhouse drops;
-  - VoiceOver;
-  - saving and reopening a game;
-  - turning between portrait and landscape.
-- **CI:** an iOS Simulator job that builds the app and runs the `ChessCore`, `ChessSearch`, `ChessGame` and `ChessBoard3D` tests.
-- **Docs:** update `README.md` and `NOTICE.md`. The iOS build has MIT code and Apple's assets only; the Mac build adds sjeng as a separate program.
+**CI**
+- `Scripts/test-ios.sh` builds the `SwiftChess iOS` scheme unsigned for an iPhone simulator. It then runs the package's tests on the same simulator.
+  - Without an argument it picks an iPhone on the newest iOS runtime; a simulator UDID can be passed instead.
+  - The package is tested from a copy without `SwiftChess.xcodeproj`, since next to the project xcodebuild finds no package scheme.
+- `.github/workflows/ci.yml` has an `iOS` job on `macos-26` that checks out the submodules and runs the script. 172 tests pass on the iPhone 18 Pro simulator.
+
+**Licences in the app:** Settings on iOS has a Licences page. It shows the MIT `LICENSE` and Apple's `Apple-Sample-Code.txt`, both copied into the iOS bundle. A footer says the app is a port of Apple's Chess and isn't affiliated with Apple.
+
+**Docs**
+- `README.md` has an "iPhone and iPad" section: the scheme, SwiftEngine, setting your own team, and `Scripts/test-ios.sh`.
+- `NOTICE.md` says what each app contains. The iOS app has MIT code and Apple's assets only; the Mac app adds sjeng (GPL) as a separate program.
+
+**Small fix:** `ChessBoardView.makeView()` is marked `@MainActor`, which removes an isolation warning.
+
+**Installed on your iPhone 18 Pro** over Wi-Fi and launched.
+
+**Still to check by hand on the phone:**
+- a full game against each level band;
+- Crazyhouse drops;
+- VoiceOver;
+- saving and reopening a game;
+- turning between portrait and landscape;
+- how long the document browser and a new game take to open, which was slow in the simulator;
+- the Licences page.
 
 ## Order
 
