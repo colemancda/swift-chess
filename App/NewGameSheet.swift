@@ -59,7 +59,9 @@ struct NewGameSheet: View {
                 .foregroundStyle(.secondary)
         }
         .formStyle(.grouped)
+        #if os(macOS)
         .frame(width: 440)
+        #endif
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button("Cancel") { dismiss() }
