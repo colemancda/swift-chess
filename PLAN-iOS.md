@@ -199,30 +199,43 @@ The whole board, its view and its VoiceOver support now build and run on iOS. On
 - **iPhone 18 Pro simulator:** 172 tests pass, including all 47 board tests.
 - **Linux:** 146 tests pass.
 
-### I5: the iOS app target
+### I5: the iOS app target — done
+
+The app now runs on the iPhone 18 Pro simulator and on your iPhone 18 Pro, playing SwiftEngine.
 
 **The target**
-- A new `SwiftChess iOS` target in `SwiftChess.xcodeproj`, sharing the `App/` sources and using `#if os(iOS)` where they differ.
-- The sjeng helper target and the `Resources/sjeng` files are **not** in the iOS target. So the iPhone app contains no GPL code, and its notices leave sjeng out.
-- **Bundle ID `com.colemancda.chess`, the same as the Mac app,** so it's one app with one App Store record if it's ever released.
+- **`SwiftChess iOS`** in `SwiftChess.xcodeproj` builds the same eight `App/` sources, with `#if os(...)` where they differ.
+  - It links `ChessEngine`, `ChessBoard3D`, `ChessGame` and `ChessSearch`.
+  - It doesn't depend on the sjeng target or include `Resources/sjeng`, so the bundle holds no GPL code. Its copyright line leaves sjeng out.
+- **Settings:**
+  - bundle ID `com.colemancda.chess`, the same as the Mac app;
+  - iOS 18 and later, iPhone and iPad;
+  - portrait and landscape;
+  - automatic signing with the Robert Miller team (`4W79SG34MW`).
+- **Info.plist:** the target uses the Mac's `App/Info.plist`, so the document and file types are the same. It adds the iOS keys for the document browser, opening documents in place, a generated launch screen and scenes.
 
-**What changes from the Mac app**
-- **Documents:** `DocumentGroup` works on iOS as it is, with the files browser for opening and saving `.chessgame` files. Importing `.pgn` and `.game` files works the same.
-- **Menus become controls:**
-  - A toolbar, with Take Back, Hint and a "⋯" menu holding Offer Draw, Resign, Show Last Move and Game Info.
-  - A New Game button, which opens the same `NewGameSheet`.
-- **Settings:** the `Settings` scene becomes a sheet opened from the "⋯" menu, using the same `@AppStorage` keys.
-- **Game log:** `.inspector` works on iOS 17 and later. It's a sheet on an iPhone and a side column on an iPad.
-- **Window code:** `WindowAccessor` and the floating window stay Mac-only. `NSAccessibility.post` becomes `UIAccessibility.post(notification: .announcement, …)`.
-- **Engine choice:** `GameSession` creates `SjengEngine` on the Mac and `SwiftEngine` on iOS.
+**What changed in the app**
+- **Engine:** `GameSession` makes `SjengEngine` on the Mac and `SwiftEngine` on iOS.
+- **Commands:**
+  - The toolbar has Take Back, Hint and a "⋯" menu.
+  - The menu holds New Game, Game Info, Offer Draw, Resign, Show Last Move, Game Log, Flip Board and Settings.
+  - The Mac's menu commands stay, and show on an iPad with a keyboard. Floating Board is Mac-only.
+- **Status:** shown over the top of the board, since iOS has no window subtitle.
+- **Settings:** a sheet with a Done button, using the same `@AppStorage` keys.
+- **Sheets:** they sit in a navigation stack so their Cancel and Start buttons show. DocumentGroup's back button is hidden inside them.
+- **Game log:** starts closed on iOS, because on an iPhone it's a sheet.
+- **Mac-only code:** `WindowAccessor`, the floating window, the window's minimum size and the `Settings` scene. VoiceOver announcements use `UIAccessibility.post`.
 
-**The icon**
-- `Scripts/make-icon.swift` gets a mode that draws a single 1024 × 1024 iOS icon.
-- It's drawn without the tile's rounded corners and shadow, which iOS adds itself, so the board and pawn fill the square.
+**The icon:** `Scripts/make-icon.swift` also writes `icon_ios_1024.png` into the same icon set. It's drawn full bleed and opaque, the Mac tile's contents scaled to fill the square. The Mac images are unchanged.
 
-**Running on the phone**
-- Building to the iPhone 18 Pro needs signing with your Apple developer team.
-- The Mac target signs ad hoc today, so the iOS target needs `DEVELOPMENT_TEAM` set to your team, with automatic signing.
+**Checked by hand on the simulator**
+- creating a game from the document browser;
+- moving by tapping a piece, then a square;
+- SwiftEngine's reply, the last-move arrow, and Take Back and Hint becoming enabled;
+- the "⋯" menu, and the New Game and Settings sheets;
+- the game being saved: a second new game was named "Untitled 2".
+
+**Slow document browser in the simulator:** the browser took 10–20 seconds to appear, and a new game took 40 seconds to 2 minutes to open. The app was idle meanwhile: under a second of CPU, waiting on the system's document services. It still needs checking on the phone.
 
 ### I6: finishing
 
@@ -245,5 +258,4 @@ The whole board, its view and its VoiceOver support now build and run on iOS. On
 
 - **Minimum iOS version:** iOS 18 is suggested, to match macOS 15. Raising it to iOS 26 would allow newer SwiftUI APIs and leaves out few iPhones.
 - **iPad:** included as part of the same target, unless you only want iPhone.
-- **Signing:** which developer team the iOS target should sign with.
 - **Swift engine on the Mac:** it could also be offered there as an engine choice, which is useful for comparing it with sjeng. It's left out unless you ask for it.
