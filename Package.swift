@@ -4,7 +4,8 @@ import PackageDescription
 let package = Package(
     name: "swift-chess",
     platforms: [
-        .macOS(.v15)
+        .macOS(.v15),
+        .iOS(.v18)
     ],
     products: [
         .library(
@@ -14,6 +15,15 @@ let package = Package(
         .library(
             name: "ChessEngine",
             targets: ["ChessEngine"]
+        ),
+        .library(
+            name: "ChessSearch",
+            targets: ["ChessSearch"]
+        ),
+        // Plays SwiftEngine against sjeng or itself, to measure and tune its levels.
+        .executable(
+            name: "engine-match",
+            targets: ["EngineMatch"]
         ),
         .library(
             name: "ChessBoard3D",
@@ -35,13 +45,24 @@ let package = Package(
         .target(
             name: "ChessCore"
         ),
-        // Runs the sjeng engine as a subprocess and speaks xboard to it.
+        // The engine protocol: xboard commands and events, levels and the connection the game
+        // talks to. On macOS and Linux it also runs sjeng as a subprocess, which iOS doesn't allow.
         .target(
             name: "ChessEngine",
             dependencies: [
                 "ChessCore",
-                .product(name: "Subprocess", package: "swift-subprocess")
+                .product(name: "Subprocess", package: "swift-subprocess", condition: .when(platforms: [.macOS, .linux]))
             ]
+        ),
+        // A chess engine in Swift that runs in the app's own process, for iOS, where sjeng can't
+        // run as a separate program. It speaks the same engine protocol as SjengEngine.
+        .target(
+            name: "ChessSearch",
+            dependencies: ["ChessCore", "ChessEngine"]
+        ),
+        .executableTarget(
+            name: "EngineMatch",
+            dependencies: ["ChessCore", "ChessEngine", "ChessSearch"]
         ),
         // Game flow: players, turns, the engine as an opponent, hints, take-backs. No UI or SceneKit.
         .target(
@@ -53,8 +74,13 @@ let package = Package(
         .target(
             name: "ChessBoard3D",
             dependencies: ["ChessCore"],
+            // The folders are copied one by one rather than as `Resources`: codesign rejects a flat
+            // iOS bundle with a top-level folder of that name.
             resources: [
-                .copy("Resources")
+                .copy("Resources/Meshes"),
+                .copy("Resources/MTL"),
+                .copy("Resources/Styles"),
+                .copy("Resources/irradiance.png")
             ]
         ),
         .testTarget(
@@ -65,14 +91,22 @@ let package = Package(
             name: "ChessEngineTests",
             dependencies: [
                 "ChessEngine",
-                .product(name: "sjeng", package: "sjeng")
+                .product(name: "sjeng", package: "sjeng", condition: .when(platforms: [.macOS, .linux]))
+            ]
+        ),
+        .testTarget(
+            name: "ChessSearchTests",
+            dependencies: [
+                "ChessSearch",
+                "ChessGame",
+                .product(name: "sjeng", package: "sjeng", condition: .when(platforms: [.macOS, .linux]))
             ]
         ),
         .testTarget(
             name: "ChessGameTests",
             dependencies: [
                 "ChessGame",
-                .product(name: "sjeng", package: "sjeng")
+                .product(name: "sjeng", package: "sjeng", condition: .when(platforms: [.macOS, .linux]))
             ]
         ),
         .testTarget(

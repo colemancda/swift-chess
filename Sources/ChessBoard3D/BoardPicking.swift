@@ -45,8 +45,8 @@ extension ChessBoardScene {
     /// Where the ray through a point in `view` meets the horizontal plane at `height`, for
     /// dragging a piece. `nil` if the ray runs parallel to the plane or away from it.
     public func boardPoint(at point: CGPoint, in view: SCNView, height: Float = 0) -> SIMD3<Float>? {
-        let near = SIMD3<Float>(view.unprojectPoint(SCNVector3(point.x, point.y, 0)))
-        let far = SIMD3<Float>(view.unprojectPoint(SCNVector3(point.x, point.y, 1)))
+        let near = SIMD3<Float>(view.unprojectPoint(SCNVector3(SceneFloat(point.x), SceneFloat(point.y), 0)))
+        let far = SIMD3<Float>(view.unprojectPoint(SCNVector3(SceneFloat(point.x), SceneFloat(point.y), 1)))
         let direction = far - near
         guard abs(direction.y) > .ulpOfOne else { return nil }
         let t = (height - near.y) / direction.y

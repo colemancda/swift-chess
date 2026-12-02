@@ -1,3 +1,4 @@
+#if os(macOS) || os(Linux)
 import ChessCore
 import ChessEngine
 import Foundation
@@ -110,3 +111,4 @@ struct SjengGameTests {
         }
     }
 }
+#endif

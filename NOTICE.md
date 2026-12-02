@@ -1,10 +1,15 @@
 # Notices
 
-SwiftChess is a port of Apple's Chess for macOS to Swift and SceneKit. It is not affiliated with or endorsed by Apple. Its parts come under three licences.
+SwiftChess is a port of Apple's Chess for macOS to Swift and SceneKit, for the Mac and for iOS. It is not affiliated with or endorsed by Apple. Its parts come under three licences.
+
+## What each app contains
+
+- **The Mac app:** SwiftChess's code, Apple's assets, and sjeng as a separate helper program with its two data files.
+- **The iOS app:** SwiftChess's code and Apple's assets only. Its engine is SwiftEngine (`Sources/ChessSearch`), written for SwiftChess under the MIT License. No sjeng code or files are in the iOS target, so the GPL doesn't apply to it. The app shows its two licences under Settings → Licences.
 
 ## SwiftChess code — MIT
 
-Everything in this repository not listed below is © 2026 Alsey Coleman Miller, under the MIT License in [LICENSE](LICENSE). That includes `ChessCore`, which was written fresh, using Apple's Chess sources only as a reference for conventions and file formats.
+Everything in this repository not listed below is © 2026 Alsey Coleman Miller, under the MIT License in [LICENSE](LICENSE). That includes `ChessCore`, which was written fresh, using Apple's Chess sources only as a reference for conventions and file formats, and `ChessSearch`, whose search and evaluation were written from scratch rather than translated from sjeng.
 
 ## From Apple's Chess — Apple Sample Code License
 

@@ -1,11 +1,16 @@
-#if canImport(SceneKit) && canImport(AppKit)
-import AppKit
+#if canImport(SceneKit)
 import ChessCore
 import SceneKit
+#if canImport(AppKit)
+import AppKit
+#elseif canImport(UIKit)
+import UIKit
+#endif
 
 // VoiceOver for the 3D board, as Chess gives it (MBCBoardMTLViewAccessibility.mm): every square
 // is an element that names its piece, sits where the square appears on screen, and can be
 // pressed to select a piece or move to the square. In Crazyhouse the held pieces are elements too.
+// The words and frames are worked out here for both platforms; only the element classes differ.
 
 extension PieceKind {
     /// The piece's name, for speech.
@@ -60,6 +65,70 @@ extension Position {
     }
 }
 
+extension BoardSceneView {
+
+    /// What VoiceOver says for a square: its name, its piece, and how the board marks it.
+    func spokenLabel(for square: Square) -> String {
+        var parts = [square.name, board.position[square]?.spokenName ?? "empty"]
+        if board.selectedSquare == square {
+            parts.append("selected")
+        } else if board.targetSquares.contains(square) {
+            parts.append(board.position[square] == nil ? "can move here" : "can capture")
+        }
+        if board.checkSquare == square {
+            parts.append("in check")
+        }
+        return parts.joined(separator: ", ")
+    }
+
+    /// What VoiceOver says for a held piece: its name, how many, and whether it's picked.
+    func spokenLabel(forHeld piece: Piece) -> String {
+        let count = board.position.countInHand(piece)
+        let selected = board.selectedInHand == piece ? ", selected" : ""
+        return "\(piece.spokenName) in hand, \(count)\(selected)"
+    }
+
+    /// The squares from White's back rank forward when viewed from White, or the reverse from
+    /// Black, so VoiceOver reads the board in the order the viewer sees it; then any held pieces.
+    var orderedAccessibilityElements: [AnyObject] {
+        let squares = accessibleSquares
+        let ordered = board.camera.facingColor == .white
+            ? squares.sorted { ($0.square.rank, -$0.square.file) > ($1.square.rank, -$1.square.file) }
+            : squares.sorted { ($0.square.rank, -$0.square.file) < ($1.square.rank, -$1.square.file) }
+        let held: [AnyObject] = board.position.variant == .crazyhouse
+            ? accessibleHand.filter { board.position.countInHand($0.piece) > 0 }
+            : []
+        return ordered + held
+    }
+
+    /// The bounding rectangle, in view coordinates, of a square's projection.
+    func screenRect(of square: Square) -> CGRect {
+        let half = BoardLayout.squareSize / 2
+        let center = BoardLayout.center(of: square)
+        let corners = [(-half, -half), (half, -half), (half, half), (-half, half)].map { dx, dz in
+            projectPoint(SCNVector3(center + SIMD3(dx, 0, dz)))
+        }
+        return bounds(of: corners)
+    }
+
+    /// The bounding rectangle, in view coordinates, of a small area around a point on the board.
+    func screenRect(around point: SIMD3<Float>, radius: Float) -> CGRect {
+        let corners = [(-radius, -radius), (radius, -radius), (radius, radius), (-radius, radius)].map { dx, dz in
+            projectPoint(SCNVector3(point + SIMD3(dx, 0, dz)))
+        }
+        return bounds(of: corners)
+    }
+
+    private func bounds(of points: [SCNVector3]) -> CGRect {
+        let xs = points.map { CGFloat($0.x) }
+        let ys = points.map { CGFloat($0.y) }
+        guard let minX = xs.min(), let maxX = xs.max(), let minY = ys.min(), let maxY = ys.max() else { return .zero }
+        return CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
+    }
+}
+
+#if canImport(AppKit)
+
 /// One square of the board for VoiceOver.
 final class SquareAccessibilityElement: NSAccessibilityElement {
 
@@ -77,17 +146,7 @@ final class SquareAccessibilityElement: NSAccessibilityElement {
     override func accessibilityLabel() -> String? {
         let square = square, view = view
         return MainActor.assumeIsolated {
-            guard let board = view?.board else { return square.name }
-            var parts = [square.name, board.position[square]?.spokenName ?? "empty"]
-            if board.selectedSquare == square {
-                parts.append("selected")
-            } else if board.targetSquares.contains(square) {
-                parts.append(board.position[square] == nil ? "can move here" : "can capture")
-            }
-            if board.checkSquare == square {
-                parts.append("in check")
-            }
-            return parts.joined(separator: ", ")
+            view?.spokenLabel(for: square) ?? square.name
         }
     }
 
@@ -124,9 +183,7 @@ final class InHandAccessibilityElement: NSAccessibilityElement {
     override func accessibilityLabel() -> String? {
         let piece = piece, view = view
         return MainActor.assumeIsolated {
-            let count = view?.board.position.countInHand(piece) ?? 0
-            let selected = view?.board.selectedInHand == piece ? ", selected" : ""
-            return "\(piece.spokenName) in hand, \(count)\(selected)"
+            view?.spokenLabel(forHeld: piece)
         }
     }
 
@@ -160,42 +217,93 @@ extension BoardSceneView {
         "Chess board"
     }
 
-    /// The squares from White's back rank forward when viewed from White, or the reverse from
-    /// Black, so VoiceOver reads the board in the order the viewer sees it; then any held pieces.
     public override func accessibilityChildren() -> [Any]? {
-        let squares = accessibleSquares
-        let ordered = board.camera.facingColor == .white
-            ? squares.sorted { ($0.square.rank, -$0.square.file) > ($1.square.rank, -$1.square.file) }
-            : squares.sorted { ($0.square.rank, -$0.square.file) < ($1.square.rank, -$1.square.file) }
-        let held: [Any] = board.position.variant == .crazyhouse
-            ? accessibleHand.filter { board.position.countInHand($0.piece) > 0 }
-            : []
-        return ordered + held
-    }
-
-    /// The bounding rectangle, in view coordinates, of a square's projection.
-    func screenRect(of square: Square) -> NSRect {
-        let half = BoardLayout.squareSize / 2
-        let center = BoardLayout.center(of: square)
-        let corners = [(-half, -half), (half, -half), (half, half), (-half, half)].map { dx, dz in
-            projectPoint(SCNVector3(center + SIMD3(dx, 0, dz)))
-        }
-        return bounds(of: corners)
-    }
-
-    /// The bounding rectangle, in view coordinates, of a small area around a point on the board.
-    func screenRect(around point: SIMD3<Float>, radius: Float) -> NSRect {
-        let corners = [(-radius, -radius), (radius, -radius), (radius, radius), (-radius, radius)].map { dx, dz in
-            projectPoint(SCNVector3(point + SIMD3(dx, 0, dz)))
-        }
-        return bounds(of: corners)
-    }
-
-    private func bounds(of points: [SCNVector3]) -> NSRect {
-        let xs = points.map { CGFloat($0.x) }
-        let ys = points.map { CGFloat($0.y) }
-        guard let minX = xs.min(), let maxX = xs.max(), let minY = ys.min(), let maxY = ys.max() else { return .zero }
-        return NSRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
+        orderedAccessibilityElements
     }
 }
+
+#elseif canImport(UIKit)
+
+/// One square of the board for VoiceOver. The view is its container, so its frame is in the
+/// view's coordinates and follows the camera.
+final class SquareAccessibilityElement: UIAccessibilityElement {
+
+    let square: Square
+    private weak var view: BoardSceneView?
+
+    init(square: Square, view: BoardSceneView) {
+        self.square = square
+        self.view = view
+        super.init(accessibilityContainer: view)
+        accessibilityTraits = .button
+    }
+
+    override var accessibilityLabel: String? {
+        get { view?.spokenLabel(for: square) ?? square.name }
+        set {}
+    }
+
+    override var accessibilityFrameInContainerSpace: CGRect {
+        get { view?.screenRect(of: square) ?? .zero }
+        set {}
+    }
+
+    override func accessibilityActivate() -> Bool {
+        view?.interaction.squareClicked(square)
+        return true
+    }
+}
+
+/// A Crazyhouse piece held in hand, for VoiceOver.
+final class InHandAccessibilityElement: UIAccessibilityElement {
+
+    let piece: Piece
+    private weak var view: BoardSceneView?
+
+    init(piece: Piece, view: BoardSceneView) {
+        self.piece = piece
+        self.view = view
+        super.init(accessibilityContainer: view)
+        accessibilityTraits = .button
+    }
+
+    override var accessibilityLabel: String? {
+        get { view?.spokenLabel(forHeld: piece) }
+        set {}
+    }
+
+    override var accessibilityFrameInContainerSpace: CGRect {
+        get { view?.screenRect(around: HandShelf.position(of: piece), radius: 4) ?? .zero }
+        set {}
+    }
+
+    override func accessibilityActivate() -> Bool {
+        view?.interaction.inHandClicked(piece)
+        return true
+    }
+}
+
+extension BoardSceneView {
+
+    public override var isAccessibilityElement: Bool {
+        get { false }
+        set {}
+    }
+
+    public override var accessibilityLabel: String? {
+        get { "Chess board" }
+        set {}
+    }
+
+    public override var accessibilityContainerType: UIAccessibilityContainerType {
+        get { .semanticGroup }
+        set {}
+    }
+
+    public override var accessibilityElements: [Any]? {
+        get { orderedAccessibilityElements }
+        set {}
+    }
+}
+#endif
 #endif

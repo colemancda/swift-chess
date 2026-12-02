@@ -1,3 +1,4 @@
+#if os(macOS) || os(Linux)
 import Foundation
 
 /// Finds the sjeng executable.
@@ -50,3 +51,4 @@ public enum EngineLocator {
         }
     }
 }
+#endif

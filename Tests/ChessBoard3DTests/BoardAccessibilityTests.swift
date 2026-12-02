@@ -1,9 +1,13 @@
-#if canImport(SceneKit) && canImport(AppKit)
-import AppKit
+#if canImport(SceneKit)
 import ChessCore
 import SceneKit
 import Testing
 @testable import ChessBoard3D
+#if canImport(AppKit)
+import AppKit
+#elseif canImport(UIKit)
+import UIKit
+#endif
 
 @MainActor
 struct BoardAccessibilityTests {
@@ -11,11 +15,47 @@ struct BoardAccessibilityTests {
     private func view(_ position: Position = .standard) throws -> BoardSceneView {
         let view = BoardSceneView(board: try ChessBoardScene(position: position))
         view.frame = CGRect(x: 0, y: 0, width: 800, height: 600)
+        #if canImport(UIKit) && !canImport(AppKit)
+        view.layoutIfNeeded()
+        #endif
         return view
     }
 
+    /// The view's elements, as VoiceOver gets them on this platform.
+    private func elements(_ view: BoardSceneView) -> [Any] {
+        #if canImport(AppKit)
+        view.accessibilityChildren() ?? []
+        #else
+        view.accessibilityElements ?? []
+        #endif
+    }
+
     private func squares(_ view: BoardSceneView) -> [SquareAccessibilityElement] {
-        (view.accessibilityChildren() ?? []).compactMap { $0 as? SquareAccessibilityElement }
+        elements(view).compactMap { $0 as? SquareAccessibilityElement }
+    }
+
+    private func label(_ element: NSObject) -> String? {
+        #if canImport(AppKit)
+        (element as? NSAccessibilityElement)?.accessibilityLabel()
+        #else
+        element.accessibilityLabel
+        #endif
+    }
+
+    private func frame(_ element: NSObject) -> CGRect {
+        #if canImport(AppKit)
+        (element as? NSAccessibilityElement)?.accessibilityFrameInParentSpace() ?? .zero
+        #else
+        (element as? UIAccessibilityElement)?.accessibilityFrameInContainerSpace ?? .zero
+        #endif
+    }
+
+    private func press(_ element: NSObject) -> Bool {
+        #if canImport(AppKit)
+        (element as? NSAccessibilityElement)?.accessibilityPerformPress() ?? false
+        #else
+        element.accessibilityActivate()
+        #endif
     }
 
     private func element(_ name: String, in view: BoardSceneView) -> SquareAccessibilityElement {
@@ -28,8 +68,13 @@ struct BoardAccessibilityTests {
         #expect(elements.count == 64)
         #expect(elements.first?.square == Square("a8"))
         #expect(elements.last?.square == Square("h1"))
+        #if canImport(AppKit)
         #expect(view.accessibilityLabel() == "Chess board")
         #expect(!view.isAccessibilityElement())
+        #else
+        #expect(view.accessibilityLabel == "Chess board")
+        #expect(!view.isAccessibilityElement)
+        #endif
 
         view.board.camera.face(.black, duration: 0)
         let fromBlack = squares(view)
@@ -39,33 +84,33 @@ struct BoardAccessibilityTests {
 
     @Test func labelsNameThePieceAndItsState() throws {
         let view = try view()
-        #expect(element("e2", in: view).accessibilityLabel() == "e2, white pawn")
-        #expect(element("e4", in: view).accessibilityLabel() == "e4, empty")
-        #expect(element("d8", in: view).accessibilityLabel() == "d8, black queen")
+        #expect(label(element("e2", in: view)) == "e2, white pawn")
+        #expect(label(element("e4", in: view)) == "e4, empty")
+        #expect(label(element("d8", in: view)) == "d8, black queen")
         view.board.selectedSquare = Square("e2")
         view.board.targetSquares = [Square("e3")!, Square("e4")!]
-        #expect(element("e2", in: view).accessibilityLabel() == "e2, white pawn, selected")
-        #expect(element("e4", in: view).accessibilityLabel() == "e4, empty, can move here")
+        #expect(label(element("e2", in: view)) == "e2, white pawn, selected")
+        #expect(label(element("e4", in: view)) == "e4, empty, can move here")
     }
 
     @Test func pressingASquareClicksIt() throws {
         let view = try view()
         var clicked = [Square]()
         view.interaction = BoardInteraction(squareClicked: { clicked.append($0) })
-        #expect(element("g1", in: view).accessibilityPerformPress())
+        #expect(press(element("g1", in: view)))
         #expect(clicked == [Square("g1")!])
     }
 
     @Test func framesCoverTheSquaresOnScreen() throws {
         let view = try view()
         for name in ["a1", "e4", "h8"] {
-            let frame = element(name, in: view).accessibilityFrameInParentSpace()
-            let center = view.projectPoint(SCNVector3(BoardLayout.center(of: Square(name)!)))
+            let frame = frame(element(name, in: view))
+            let center = view.projectPoint(SCNVector3(BoardLayout.center(of: Square(name)!))).viewPoint
             #expect(frame.width > 10 && frame.height > 5, "\(name)")
-            #expect(frame.contains(CGPoint(x: center.x, y: center.y)), "\(name)")
+            #expect(frame.contains(center), "\(name)")
         }
-        let near = element("e1", in: view).accessibilityFrameInParentSpace()
-        let far = element("e8", in: view).accessibilityFrameInParentSpace()
+        let near = frame(element("e1", in: view))
+        let far = frame(element("e8", in: view))
         #expect(near.width > far.width, "nearer squares look bigger")
     }
 
@@ -74,12 +119,13 @@ struct BoardAccessibilityTests {
         let view = try view(position)
         var pressed = [Piece]()
         view.interaction = BoardInteraction(inHandClicked: { pressed.append($0) })
-        let held = (view.accessibilityChildren() ?? []).compactMap { $0 as? InHandAccessibilityElement }
+        let held = elements(view).compactMap { $0 as? InHandAccessibilityElement }
         #expect(held.map(\.piece) == [Piece(.white, .pawn), Piece(.black, .pawn)])
-        #expect(held.first?.accessibilityLabel() == "white pawn in hand, 2")
-        #expect(held.first?.accessibilityPerformPress() == true)
+        let first = try #require(held.first)
+        #expect(label(first) == "white pawn in hand, 2")
+        #expect(press(first))
         #expect(pressed == [Piece(.white, .pawn)])
-        #expect(held.first.map { $0.accessibilityFrameInParentSpace().width > 0 } == true)
+        #expect(frame(first).width > 0)
     }
 
     @Test func spokenMoves() throws {

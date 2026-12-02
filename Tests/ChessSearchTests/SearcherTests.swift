@@ -1,0 +1,166 @@
+import ChessCore
+import Testing
+@testable import ChessSearch
+
+/// The search on positions with a known answer. The positions were set up for these tests.
+struct SearcherTests {
+
+    /// Long enough that only the depth limit ends a search, however slow the machine.
+    private static let noTimeLimit = Duration.seconds(3600)
+
+    private func search(_ fen: String, variant: Variant = .normal, depth: Int, hand: [Piece] = []) async throws -> SearchReport {
+        var position = try Position(fen: fen, variant: variant)
+        for piece in hand {
+            position.setCountInHand(piece, position.countInHand(piece) + 1)
+        }
+        let root = position
+        let limits = SearchLimits(depth: depth, time: Self.noTimeLimit)
+        return try #require(await onOwnThread { Searcher(limits: limits).search(root) })
+    }
+
+    private func move(_ coordinate: String) -> Move {
+        Move(coordinate: coordinate)!
+    }
+
+    // MARK: Mates
+
+    @Test func queenTakesF7MateInOne() async throws {
+        let report = try await search("r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4", depth: 2)
+        #expect(report.bestMove == move("h5f7"))
+    }
+
+    @Test func seesItIsMated() async throws {
+        // Black to move, and White mates next move whatever Black does.
+        let report = try await search("7k/R7/8/2p5/8/8/8/1R4K1 b - - 0 1", depth: 3)
+        #expect(report.isMate && report.score < 0)
+    }
+
+    @Test func avoidsStalemateWhenWinning() async throws {
+        // Qb6 or Qc7 would stalemate the king on a8; White should keep winning instead.
+        let report = try await search("k7/8/1K6/8/8/8/8/2Q5 w - - 0 1", depth: 3)
+        let after = try Position(fen: "k7/8/1K6/8/8/8/8/2Q5 w - - 0 1").applying(report.bestMove)
+        #expect(!after.isStalemate)
+        #expect(report.score > 500)
+    }
+
+    // MARK: Tactics
+
+    /// Black is winning, but both of White's king moves repeat earlier positions of the game,
+    /// so the search scores the position as a draw.
+    @Test func repetitionIsADraw() throws {
+        let position = try Position(fen: "8/7r/8/8/8/2k5/8/K7 w - - 10 60")
+        let alone = try #require(Searcher(limits: SearchLimits(depth: 3, time: .seconds(10))).search(position))
+        #expect(alone.score < -300)
+
+        let afterKa2 = try position.applying(move("a1a2")).zobristKey
+        let afterKb1 = try position.applying(move("a1b1")).zobristKey
+        // Positions two and four plies back have the same side to move as the root's children.
+        let searcher = Searcher(limits: SearchLimits(depth: 3, time: .seconds(10)), gameKeys: [0, afterKb1, 0, afterKa2])
+        let report = try #require(searcher.search(position))
+        #expect(report.score == 0)
+    }
+
+    // MARK: Variants
+
+    /// Crazyhouse: a queen in hand mates by dropping next to the king.
+    @Test func crazyhouseDropMate() async throws {
+        let start = try Position(fen: "k7/8/1K6/8/8/8/8/8 w - - 0 1", variant: .crazyhouse)
+        let report = try await search(start.fen, variant: .crazyhouse, depth: 2, hand: [Piece(.white, .queen)])
+        guard case let .drop(kind, _) = report.bestMove else {
+            Issue.record("Expected a drop, got \(report.bestMove)")
+            return
+        }
+        #expect(kind == .queen)
+        var position = start
+        position.setCountInHand(Piece(.white, .queen), 1)
+        #expect(try position.applying(report.bestMove).isCheckmate)
+    }
+
+    @Test(arguments: Variant.allCases)
+    func playsLegalGames(_ variant: Variant) async throws {
+        var game = try Game(variant: variant)
+        for ply in 0..<40 where !game.isOver {
+            let limits = SearchLimits(depth: 2, time: .seconds(5), noise: 20, seed: UInt64(ply))
+            let position = game.position
+            let report = try #require(await onOwnThread { Searcher(limits: limits).search(position) })
+            try game.play(report.bestMove)
+        }
+        #expect(game.moves.count > 0)
+    }
+
+    // MARK: Limits
+
+    @Test func stopsWhenSignalled() throws {
+        let signal = StopSignal()
+        signal.stop()
+        let searcher = Searcher(limits: SearchLimits(depth: 30, time: .seconds(60)), signal: signal)
+        let report = try #require(searcher.search(.standard))
+        #expect(Position.standard.isLegal(report.bestMove))
+    }
+
+    @Test func honoursTheTimeLimit() throws {
+        let clock = ContinuousClock()
+        let started = clock.now
+        let searcher = Searcher(limits: SearchLimits(depth: 30, time: .milliseconds(300)))
+        let report = try #require(searcher.search(.standard))
+        #expect(clock.now - started < .seconds(2))
+        #expect(report.depth >= 1)
+    }
+
+    @Test func reportsEachIteration() async throws {
+        let depths = await onOwnThread {
+            var depths = [Int]()
+            let searcher = Searcher(limits: SearchLimits(depth: 4, time: Self.noTimeLimit)) { depths.append($0.depth) }
+            _ = searcher.search(.standard)
+            return depths
+        }
+        #expect(depths == [1, 2, 3, 4])
+    }
+
+    @Test func noMoveNoResult() throws {
+        let mated = try Position(fen: "R5k1/5ppp/8/8/8/8/8/6K1 b - - 0 1")
+        #expect(Searcher(limits: SearchLimits(depth: 3, time: .seconds(5))).search(mated) == nil)
+    }
+}
+
+/// ChessCore's Zobrist keys, which the search depends on.
+struct ZobristTests {
+
+    @Test func samePositionSameKey() throws {
+        var byKnights = Position.standard
+        for move in ["g1f3", "g8f6", "f3g1", "f6g8"] {
+            try byKnights.play(Move(coordinate: move)!)
+        }
+        #expect(byKnights.zobristKey == Position.standard.zobristKey)
+    }
+
+    @Test func sideCastlingAndEnPassantChangeTheKey() throws {
+        let start = Position.standard.zobristKey
+        var blackToMove = Position.standard
+        blackToMove.sideToMove = .black
+        #expect(blackToMove.zobristKey != start)
+        var noCastling = Position.standard
+        noCastling.castlingRights = []
+        #expect(noCastling.zobristKey != start)
+        let withEnPassant = try Position(fen: "rnbqkbnr/pppp1ppp/8/8/3Pp3/8/PPP1PPPP/RNBQKBNR b KQkq d3 0 2")
+        var without = withEnPassant
+        without.enPassantSquare = nil
+        #expect(withEnPassant.zobristKey != without.zobristKey)
+    }
+
+    @Test func piecesInHandChangeTheKey() throws {
+        let board = try Position(fen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", variant: .crazyhouse)
+        var holding = board
+        holding.setCountInHand(Piece(.white, .knight), 1)
+        var holdingTwo = board
+        holdingTwo.setCountInHand(Piece(.white, .knight), 2)
+        #expect(Set([board.zobristKey, holding.zobristKey, holdingTwo.zobristKey]).count == 3)
+    }
+
+    @Test func movesCountersDontChangeTheKey() throws {
+        var later = Position.standard
+        later.halfmoveClock = 7
+        later.fullmoveNumber = 12
+        #expect(later.zobristKey == Position.standard.zobristKey)
+    }
+}

@@ -14,6 +14,10 @@ public final class CameraRig {
     public static let distanceRange: ClosedRange<Float> = 110...300
     public static let defaultElevation: Float = 60
     public static let defaultDistance: Float = 185
+    /// Where the camera starts in a narrow view: higher, so the tall view looks down onto the
+    /// floor rather than past its far edge, and a little closer, so the board fills the width.
+    public static let narrowElevation: Float = 66
+    public static let narrowDistance: Float = 170
 
     /// The camera node; set it as a view's point of view.
     public let node = SCNNode()
@@ -24,7 +28,7 @@ public final class CameraRig {
 
     public init() {
         let camera = SCNCamera()
-        camera.fieldOfView = 35
+        camera.fieldOfView = CGFloat(Self.fieldOfView)
         camera.projectionDirection = .vertical
         camera.zNear = 1
         camera.zFar = 1000
@@ -56,6 +60,61 @@ public final class CameraRig {
     /// Moves the camera closer (factor below 1) or farther (above 1), within the zoom range.
     public func zoom(by factor: Float) {
         distance = min(max(distance * factor, Self.distanceRange.lowerBound), Self.distanceRange.upperBound)
+        update()
+    }
+
+    /// Chess's vertical field of view, for a view at least `narrowestAspectRatio` wide.
+    public static let fieldOfView: Float = 35
+
+    /// The narrowest view, width over height, that the vertical field of view suits. Narrower
+    /// views, such as an iPhone held upright, keep the width this one would show instead, so the
+    /// board and the Crazyhouse shelf beside it stay in sight.
+    public static let narrowestAspectRatio: Float = 1.2
+
+    /// Whether the last view fitted was narrower than `narrowestAspectRatio`.
+    public private(set) var isNarrow = false
+
+    /// The starting tilt for the shape of view last fitted.
+    public var startingElevation: Float {
+        isNarrow ? Self.narrowElevation : Self.defaultElevation
+    }
+
+    /// The starting distance for the shape of view last fitted.
+    public var startingDistance: Float {
+        isNarrow ? Self.narrowDistance : Self.defaultDistance
+    }
+
+    /// Sets the field of view for a view of this shape. When the view turns narrow or wide and
+    /// the camera is still where it started, it moves to the start for the new shape; a camera
+    /// the person moved stays.
+    public func fit(aspectRatio: Float) {
+        guard let camera = node.camera, aspectRatio > 0 else { return }
+        let narrow = aspectRatio < Self.narrowestAspectRatio
+        if narrow != isNarrow {
+            let atStart = elevation == startingElevation && distance == startingDistance
+            isNarrow = narrow
+            if atStart {
+                elevation = startingElevation
+                distance = startingDistance
+                update()
+            }
+        }
+        if !narrow {
+            camera.projectionDirection = .vertical
+            camera.fieldOfView = CGFloat(Self.fieldOfView)
+        } else {
+            let halfHeight = tan(Self.fieldOfView / 2 * .pi / 180)
+            let horizontal = 2 * atan(halfHeight * Self.narrowestAspectRatio) * 180 / .pi
+            camera.projectionDirection = .horizontal
+            camera.fieldOfView = CGFloat(horizontal)
+        }
+    }
+
+    /// Puts the camera back at its starting tilt and distance, looking from the side it faces now.
+    public func reset() {
+        azimuth = Self.azimuth(facing: facingColor)
+        elevation = startingElevation
+        distance = startingDistance
         update()
     }
 

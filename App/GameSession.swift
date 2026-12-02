@@ -1,10 +1,15 @@
-import AppKit
 import ChessBoard3D
 import ChessCore
 import ChessEngine
 import ChessGame
 import Observation
 import SwiftUI
+#if os(macOS)
+import AppKit
+#else
+import ChessSearch
+import UIKit
+#endif
 
 /// Keys for settings in `UserDefaults`.
 enum SettingsKey {
@@ -25,11 +30,19 @@ final class GameSession {
 
     var showsNewGameSheet = false
     var showsInfoSheet = false
+    var showsSettings = false
+    /// Open beside the board on the Mac. On iOS the log is a sheet on an iPhone, so it starts
+    /// closed.
+    #if os(macOS)
     var showsGameLog = true
+    #else
+    var showsGameLog = false
+    #endif
     var showsLastMove = true {
         didSet { board.lastMove = showsLastMove ? controller.game.lastMove : nil }
     }
 
+    #if os(macOS)
     /// Keeps the window above other apps' windows, as Chess's floating board does.
     var isFloating = false {
         didSet { window?.level = isFloating ? .floating : .normal }
@@ -38,6 +51,7 @@ final class GameSession {
     @ObservationIgnored weak var window: NSWindow? {
         didSet { window?.level = isFloating ? .floating : .normal }
     }
+    #endif
 
     @ObservationIgnored private var turnsToSideToMove: Bool {
         UserDefaults.standard.object(forKey: SettingsKey.turnsToSideToMove) as? Bool ?? true
@@ -49,15 +63,23 @@ final class GameSession {
         } catch {
             fatalError("The board's resources are missing: \(error)")
         }
-        let resources = ["normal.opn", "sjeng.rc"].compactMap {
-            Bundle.main.url(forResource: $0, withExtension: nil)
-        }
-        controller = GameController(file: file) {
-            SjengEngine(configuration: try .standard(resources: resources))
-        }
+        controller = GameController(file: file, makeEngine: Self.makeEngine)
         controller.display = self
         applySettings()
         turnCamera(animated: false)
+    }
+
+    /// sjeng runs as a helper program on the Mac. iOS can't launch one, so there the engine is
+    /// SwiftEngine, in the app's own process.
+    private static func makeEngine() throws -> any EngineConnection {
+        #if os(macOS)
+        let resources = ["normal.opn", "sjeng.rc"].compactMap {
+            Bundle.main.url(forResource: $0, withExtension: nil)
+        }
+        return SjengEngine(configuration: try .standard(resources: resources))
+        #else
+        return SwiftEngine()
+        #endif
     }
 
     func start() async {
@@ -103,6 +125,7 @@ final class GameSession {
 
     /// Tells VoiceOver what just happened on the board, such as the computer's reply.
     private func announce(_ text: String) {
+        #if os(macOS)
         NSAccessibility.post(
             element: window ?? NSApp as Any,
             notification: .announcementRequested,
@@ -111,6 +134,9 @@ final class GameSession {
                 .priority: NSAccessibilityPriorityLevel.high.rawValue,
             ]
         )
+        #else
+        UIAccessibility.post(notification: .announcement, argument: text)
+        #endif
     }
 
     private func face(_ side: PieceColor, animated: Bool) {

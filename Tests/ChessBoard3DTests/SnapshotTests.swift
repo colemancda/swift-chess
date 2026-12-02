@@ -1,7 +1,7 @@
 #if canImport(SceneKit)
-import AppKit
 import ChessCore
 import Foundation
+import ImageIO
 import Metal
 import SceneKit
 import Testing
@@ -47,16 +47,32 @@ struct SnapshotTests {
         #expect(try isDetailed(image))
     }
 
-    private func render(_ board: ChessBoardScene, name: String) throws -> CGImage {
+    /// An iPhone held upright: the camera widens so the whole board and the shelf show.
+    @Test func rendersPortrait() throws {
+        let position = try Position(fen: "r1bqkb1r/ppp2ppp/2n2n2/3pp3/8/8/PPPP1PPP/RNBQKBNR[QNPPp] w KQkq - 0 5", variant: .crazyhouse)
+        let board = try ChessBoardScene(position: position)
+        board.lastMove = Move(coordinate: "d7d5")
+        board.camera.fit(aspectRatio: 390.0 / 844)
+        let image = try render(board, name: "portrait", size: CGSize(width: 780, height: 1688))
+        #expect(try isDetailed(image))
+    }
+
+    private func render(_ board: ChessBoardScene, name: String, size: CGSize = CGSize(width: 1200, height: 900)) throws -> CGImage {
         let device = try #require(MTLCreateSystemDefaultDevice())
         let renderer = SCNRenderer(device: device, options: nil)
         renderer.scene = board.scene
         renderer.pointOfView = board.camera.node
-        let image = renderer.snapshot(atTime: 0, with: CGSize(width: 1200, height: 900), antialiasingMode: .multisampling4X)
+        let image = renderer.snapshot(atTime: 0, with: size, antialiasingMode: .multisampling4X)
+        #if canImport(AppKit)
         let cgImage = try #require(image.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        #else
+        let cgImage = try #require(image.cgImage)
+        #endif
         try FileManager.default.createDirectory(at: Self.directory, withIntermediateDirectories: true)
-        let png = try #require(NSBitmapImageRep(cgImage: cgImage).representation(using: .png, properties: [:]))
-        try png.write(to: Self.directory.appendingPathComponent("\(name).png"))
+        let url = Self.directory.appendingPathComponent("\(name).png") as CFURL
+        let destination = try #require(CGImageDestinationCreateWithURL(url, "public.png" as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, cgImage, nil)
+        #expect(CGImageDestinationFinalize(destination))
         return cgImage
     }
 

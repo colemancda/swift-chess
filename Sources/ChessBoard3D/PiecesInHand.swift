@@ -1,5 +1,4 @@
 #if canImport(SceneKit)
-import AppKit
 import ChessCore
 import SceneKit
 
@@ -90,11 +89,11 @@ final class HandShelf {
         let pieceNode = makeNode(piece)
         pieceNode.scale = SCNVector3(0.95, 0.95, 0.95)
         let text = SCNText(string: "", extrusionDepth: 0)
-        text.font = NSFont.systemFont(ofSize: 4, weight: .semibold)
+        text.font = PlatformFont.systemFont(ofSize: 4, weight: .semibold)
         text.flatness = 0.1
         let material = SCNMaterial()
         material.lightingModel = .constant
-        material.diffuse.contents = NSColor(calibratedWhite: 0.12, alpha: 1)
+        material.diffuse.contents = PlatformColor.sRGB(white: 0.12)
         text.materials = [material]
         let slot = Slot(piece: pieceNode, text: text)
         let center = Self.position(of: piece)

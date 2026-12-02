@@ -86,6 +86,7 @@ struct EngineLevelTests {
     }
 }
 
+#if os(macOS) || os(Linux)
 struct EngineLocatorTests {
 
     @Test func searchOrder() {
@@ -110,3 +111,4 @@ struct EngineLocatorTests {
         #expect(found == fake)
     }
 }
+#endif

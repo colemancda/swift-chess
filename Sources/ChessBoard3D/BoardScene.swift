@@ -1,5 +1,4 @@
 #if canImport(SceneKit)
-import AppKit
 import ChessCore
 import SceneKit
 
@@ -242,7 +241,7 @@ public final class ChessBoardScene {
         node.addChildNode(mesh)
 
         let shadow = SCNNode(geometry: shadowGeometry(for: piece.kind))
-        let radius = CGFloat(BoardLayout.shadowRadius(for: piece.kind))
+        let radius = SceneFloat(BoardLayout.shadowRadius(for: piece.kind))
         shadow.scale = SCNVector3(radius, radius, 1)
         shadow.eulerAngles.x = -.pi / 2
         shadow.position.y = 0.05
@@ -282,7 +281,7 @@ public final class ChessBoardScene {
 
     private func buildScene() throws {
         let root = scene.rootNode
-        scene.background.contents = NSColor(calibratedWhite: 0.12, alpha: 1)
+        scene.background.contents = PlatformColor.sRGB(white: 0.12)
         scene.lightingEnvironment.contents = ChessResources.url("irradiance.png")
         scene.lightingEnvironment.intensity = 1
 
@@ -298,9 +297,18 @@ public final class ChessBoardScene {
         let ground = SCNNode(geometry: SCNPlane(width: 400, height: 400))
         ground.geometry?.materials = [Materials.ground()]
         ground.eulerAngles.x = -.pi / 2
-        ground.position.y = -CGFloat(BoardLayout.boardHeight)
+        ground.position.y = -SceneFloat(BoardLayout.boardHeight)
         ground.castsShadow = false
         root.addChildNode(ground)
+
+        // The floor texture fades to white at its edges. A plain white floor beyond it reaches
+        // the horizon, so a tall view, which sees farther, never sees past the floor's edge.
+        let farFloor = SCNNode(geometry: SCNPlane(width: 1600, height: 1600))
+        farFloor.geometry?.materials = [Materials.farFloor()]
+        farFloor.eulerAngles.x = -.pi / 2
+        farFloor.position.y = -SceneFloat(BoardLayout.boardHeight) - 0.05
+        farFloor.castsShadow = false
+        root.addChildNode(farFloor)
 
         root.addChildNode(piecesNode)
         root.addChildNode(shelf.node)
@@ -322,7 +330,7 @@ public final class ChessBoardScene {
         key.shadowSampleCount = 16
         key.shadowRadius = 4
         key.shadowMapSize = CGSize(width: 2048, height: 2048)
-        key.shadowColor = NSColor(calibratedWhite: 0, alpha: 0.45)
+        key.shadowColor = PlatformColor.sRGB(white: 0, alpha: 0.45)
         key.orthographicScale = 70
         key.zNear = 1
         key.zFar = 500
@@ -365,13 +373,13 @@ public final class ChessBoardScene {
         for file in 0..<8 {
             let node = label(glyph: (column: file % 4, row: file < 4 ? 1 : 0))
             node.name = "file"
-            node.position.x = CGFloat(Float(file) * BoardLayout.squareSize - 35)
+            node.position.x = SceneFloat(Float(file) * BoardLayout.squareSize - 35)
             notationNode.addChildNode(node)
         }
         for rank in 0..<8 {
             let node = label(glyph: (column: rank % 4, row: rank < 4 ? 3 : 2))
             node.name = "rank"
-            node.position.z = CGFloat(35 - Float(rank) * BoardLayout.squareSize)
+            node.position.z = SceneFloat(35 - Float(rank) * BoardLayout.squareSize)
             notationNode.addChildNode(node)
         }
         placeNotation(faceBlack: false)
@@ -382,7 +390,7 @@ public final class ChessBoardScene {
         let material = Materials.decal(ChessResources.url("MTL/Digit Grid/DigitGrid.png"), opacity: 0.8)
         material.diffuse.contentsTransform = SCNMatrix4Mult(
             SCNMatrix4MakeScale(0.25, 0.25, 1),
-            SCNMatrix4MakeTranslation(CGFloat(glyph.column) * 0.25, CGFloat(glyph.row) * 0.25, 0)
+            SCNMatrix4MakeTranslation(SceneFloat(glyph.column) * 0.25, SceneFloat(glyph.row) * 0.25, 0)
         )
         material.diffuse.wrapS = .clamp
         material.diffuse.wrapT = .clamp
@@ -395,14 +403,14 @@ public final class ChessBoardScene {
     /// Moves the edge labels to the edges nearest a viewer on one side and turns them to read
     /// from there.
     private func placeNotation(faceBlack: Bool) {
-        let edge = CGFloat(BoardLayout.boardRadius + BoardLayout.borderWidth / 2)
+        let edge = SceneFloat(BoardLayout.boardRadius + BoardLayout.borderWidth / 2)
         for label in notationNode.childNodes {
             if label.name == "file" {
                 label.position.z = faceBlack ? -edge : edge
             } else {
                 label.position.x = faceBlack ? edge : -edge
             }
-            label.eulerAngles = SCNVector3(-CGFloat.pi / 2, faceBlack ? .pi : 0, 0)
+            label.eulerAngles = SCNVector3(-SceneFloat.pi / 2, faceBlack ? .pi : 0, 0)
         }
     }
 
@@ -433,12 +441,12 @@ public final class ChessBoardScene {
                 return ring(
                     at: square,
                     radius: BoardLayout.selectionRadius(for: piece.kind),
-                    color: NSColor(calibratedRed: 1, green: 0.55, blue: 0.3, alpha: 1),
+                    color: PlatformColor.sRGB(1, 0.55, 0.3),
                     height: 0.3
                 )
             }
             let dot = SCNNode(geometry: SCNCylinder(radius: 1.4, height: 0.05))
-            dot.geometry?.materials = [Materials.decal(NSColor(calibratedRed: 0.35, green: 0.75, blue: 1, alpha: 1), opacity: 0.75)]
+            dot.geometry?.materials = [Materials.decal(PlatformColor.sRGB(0.35, 0.75, 1), opacity: 0.75)]
             dot.position = SCNVector3(BoardLayout.center(of: square) + SIMD3(0, 0.3, 0))
             return dot
         }
@@ -452,18 +460,18 @@ public final class ChessBoardScene {
         let node = ring(
             at: square,
             radius: BoardLayout.selectionRadius(for: .king),
-            color: NSColor(calibratedRed: 1, green: 0.15, blue: 0.1, alpha: 1),
+            color: PlatformColor.sRGB(1, 0.15, 0.1),
             height: 0.25
         )
         overlaysNode.addChildNode(node)
         checkNode = node
     }
 
-    private func ring(at square: Square, radius: Float, color: NSColor, height: Float) -> SCNNode {
+    private func ring(at square: Square, radius: Float, color: PlatformColor, height: Float) -> SCNNode {
         ring(at: BoardLayout.center(of: square), radius: radius, color: color, height: height)
     }
 
-    private func ring(at center: SIMD3<Float>, radius: Float, color: NSColor, height: Float) -> SCNNode {
+    private func ring(at center: SIMD3<Float>, radius: Float, color: PlatformColor, height: Float) -> SCNNode {
         let size = CGFloat(radius * 2)
         let plane = SCNPlane(width: size, height: size)
         plane.materials = [Materials.decal(ChessResources.url("MTL/Piece Selection/PieceSelection.png"), color: color)]
@@ -479,8 +487,8 @@ public final class ChessBoardScene {
         guard let move = lastMove, let from = move.from else { return }
         let moverIsWhite = position[move.to]?.color != .black
         let color = moverIsWhite
-            ? NSColor(calibratedWhite: 0.95, alpha: 1)
-            : NSColor(calibratedWhite: 0.08, alpha: 1)
+            ? PlatformColor.sRGB(white: 0.95)
+            : PlatformColor.sRGB(white: 0.08)
         let node = arrow(from: from, to: move.to, color: color, opacity: 0.55, height: 0.15)
         overlaysNode.addChildNode(node)
         lastMoveNode = node
@@ -493,7 +501,7 @@ public final class ChessBoardScene {
         let node = arrow(
             from: from,
             to: move.to,
-            color: NSColor(calibratedRed: 0.3, green: 0.65, blue: 1, alpha: 1),
+            color: PlatformColor.sRGB(0.3, 0.65, 1),
             opacity: 0.85,
             height: 0.2
         )
@@ -504,7 +512,7 @@ public final class ChessBoardScene {
     }
 
     /// A flat arrow lying on the board from one square's center toward another's.
-    private func arrow(from: Square, to: Square, color: NSColor, opacity: CGFloat, height: Float) -> SCNNode {
+    private func arrow(from: Square, to: Square, color: PlatformColor, opacity: CGFloat, height: Float) -> SCNNode {
         let start = BoardLayout.center(of: from)
         let end = BoardLayout.center(of: to)
         let delta = end - start
@@ -514,17 +522,19 @@ public final class ChessBoardScene {
         let headLength: CGFloat = 4.5
         let tip = max(length - 2, headLength + 1)
 
-        let path = NSBezierPath()
-        path.move(to: CGPoint(x: -shaft, y: 1.5))
-        path.line(to: CGPoint(x: -shaft, y: tip - headLength))
-        path.line(to: CGPoint(x: -headWidth, y: tip - headLength))
-        path.line(to: CGPoint(x: 0, y: tip))
-        path.line(to: CGPoint(x: headWidth, y: tip - headLength))
-        path.line(to: CGPoint(x: shaft, y: tip - headLength))
-        path.line(to: CGPoint(x: shaft, y: 1.5))
-        path.close()
+        let path = CGMutablePath()
+        path.addLines(between: [
+            CGPoint(x: -shaft, y: 1.5),
+            CGPoint(x: -shaft, y: tip - headLength),
+            CGPoint(x: -headWidth, y: tip - headLength),
+            CGPoint(x: 0, y: tip),
+            CGPoint(x: headWidth, y: tip - headLength),
+            CGPoint(x: shaft, y: tip - headLength),
+            CGPoint(x: shaft, y: 1.5),
+        ])
+        path.closeSubpath()
 
-        let shape = SCNShape(path: path, extrusionDepth: 0.05)
+        let shape = SCNShape(path: scenePath(path), extrusionDepth: 0.05)
         shape.materials = [Materials.decal(color, opacity: opacity)]
         let arrow = SCNNode(geometry: shape)
         // Lay the shape flat: its +y now points to −z. Then turn it toward the target square.
@@ -532,7 +542,7 @@ public final class ChessBoardScene {
         let holder = SCNNode()
         holder.addChildNode(arrow)
         holder.position = SCNVector3(start + SIMD3(0, height, 0))
-        holder.eulerAngles.y = CGFloat(atan2(-delta.x, -delta.z))
+        holder.eulerAngles.y = SceneFloat(atan2(-delta.x, -delta.z))
         return holder
     }
 }

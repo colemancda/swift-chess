@@ -98,7 +98,15 @@ public struct Position: Hashable, Sendable {
 
     /// The number of `color`'s pieces on the board.
     public func pieceCount(_ color: PieceColor) -> Int {
-        (0..<64).filter { Piece(code: board[$0])?.color == color }.count
+        let colorBit: UInt8 = color == .white ? 0 : 8
+        var count = 0
+        for index in 0..<64 {
+            let code = board[index]
+            if code != 0, code & 8 == colorBit {
+                count += 1
+            }
+        }
+        return count
     }
 
     /// The standard starting position.

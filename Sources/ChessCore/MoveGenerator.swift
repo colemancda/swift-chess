@@ -21,50 +21,71 @@ extension Position {
 
     // MARK: Attacks
 
-    /// Whether any piece of `color` attacks `square`.
-    public func isAttacked(_ square: Square, by color: PieceColor) -> Bool {
-        // A pawn of `color` attacks diagonally forward, so it stands one rank behind the square.
-        let pawn = Piece(color, .pawn).code
-        let pawnRank = color == .white ? -1 : 1
-        for files in [-1, 1] {
-            if let source = square.offset(files: files, ranks: pawnRank), board[source.index] == pawn {
-                return true
+    /// The squares a knight or a king on each square reaches, one bit per square.
+    private static let knightTargets: [UInt64] = targets(Position.knightSteps)
+    private static let kingTargets: [UInt64] = targets(Position.kingSteps)
+
+    private static func targets(_ steps: [(Int, Int)]) -> [UInt64] {
+        Square.all.map { square in
+            steps.reduce(UInt64(0)) { bits, step in
+                guard let target = square.offset(files: step.0, ranks: step.1) else { return bits }
+                return bits | 1 << UInt64(target.index)
             }
         }
-        let knight = Piece(color, .knight).code
-        for (files, ranks) in Self.knightSteps {
-            if let source = square.offset(files: files, ranks: ranks), board[source.index] == knight {
-                return true
-            }
-        }
-        let king = Piece(color, .king).code
-        for (files, ranks) in Self.kingSteps {
-            if let source = square.offset(files: files, ranks: ranks), board[source.index] == king {
-                return true
-            }
-        }
-        let queen = Piece(color, .queen).code
-        if isAttackedAlongLines(square, directions: Self.straightDirections, by: Piece(color, .rook).code, or: queen) {
-            return true
-        }
-        return isAttackedAlongLines(square, directions: Self.diagonalDirections, by: Piece(color, .bishop).code, or: queen)
     }
 
-    private func isAttackedAlongLines(_ square: Square, directions: [(Int, Int)], by slider: UInt8, or queen: UInt8) -> Bool {
-        for (files, ranks) in directions {
-            var current = square
-            while let next = current.offset(files: files, ranks: ranks) {
-                let code = board[next.index]
-                if code != 0 {
-                    if code == slider || code == queen {
-                        return true
-                    }
-                    break
-                }
-                current = next
+    /// Whether any piece of `color` attacks `square`.
+    public func isAttacked(_ square: Square, by color: PieceColor) -> Bool {
+        let index = square.index
+        let file = index & 7
+        // A pawn of `color` attacks diagonally forward, so it stands one rank behind the square.
+        let pawn = Piece(color, .pawn).code
+        let pawnRow = index >> 3 + (color == .white ? -1 : 1)
+        if (0..<8).contains(pawnRow) {
+            if file > 0, board[pawnRow << 3 | (file - 1)] == pawn { return true }
+            if file < 7, board[pawnRow << 3 | (file + 1)] == pawn { return true }
+        }
+        let knight = Piece(color, .knight).code
+        var knights = Self.knightTargets[index]
+        while knights != 0 {
+            if board[knights.trailingZeroBitCount] == knight { return true }
+            knights &= knights - 1
+        }
+        let king = Piece(color, .king).code
+        var kings = Self.kingTargets[index]
+        while kings != 0 {
+            if board[kings.trailingZeroBitCount] == king { return true }
+            kings &= kings - 1
+        }
+        let queen = Piece(color, .queen).code
+        let rook = Piece(color, .rook).code
+        let bishop = Piece(color, .bishop).code
+        for (files, ranks) in Self.straightDirections {
+            if let code = firstPiece(from: index, files: files, ranks: ranks), code == rook || code == queen {
+                return true
+            }
+        }
+        for (files, ranks) in Self.diagonalDirections {
+            if let code = firstPiece(from: index, files: files, ranks: ranks), code == bishop || code == queen {
+                return true
             }
         }
         return false
+    }
+
+    /// The code of the first piece along a line from `index`, if there is one.
+    private func firstPiece(from index: Int, files: Int, ranks: Int) -> UInt8? {
+        var file = index & 7 + files
+        var rank = index >> 3 + ranks
+        while file >= 0, file < 8, rank >= 0, rank < 8 {
+            let code = board[rank << 3 | file]
+            if code != 0 {
+                return code
+            }
+            file += files
+            rank += ranks
+        }
+        return nil
     }
 
     /// Whether the side to move is in check. Never in Suicide, which has no check.
@@ -79,23 +100,28 @@ extension Position {
     public func legalMoves() -> [Move] {
         var moves = [Move]()
         moves.reserveCapacity(48)
+        legalMoves(into: &moves)
+        return moves
+    }
+
+    /// Replaces the contents of `moves` with every legal move for the side to move. Engines pass
+    /// the same array again and again, so its storage is reused rather than allocated each time.
+    public func legalMoves(into moves: inout [Move]) {
+        moves.removeAll(keepingCapacity: true)
         if variant == .suicide {
             forEachPseudoLegalMove { moves.append($0) }
         } else {
             let king = kingSquare(of: sideToMove)
+            let inCheck = king.map { isAttacked($0, by: sideToMove.opposite) } ?? false
             forEachPseudoLegalMove { move in
-                if leavesKingSafe(move, kingSquare: king) {
+                if isLegal(pseudoLegal: move, kingSquare: king, inCheck: inCheck) {
                     moves.append(move)
                 }
             }
         }
-        if variant == .suicide || variant == .losers {
-            let captures = moves.filter(isCapture)
-            if !captures.isEmpty {
-                return captures
-            }
+        if variant == .suicide || variant == .losers, moves.contains(where: isCapture) {
+            moves.removeAll { !isCapture($0) }
         }
-        return moves
     }
 
     /// Whether a move captures a piece, including en passant.
@@ -155,6 +181,28 @@ extension Position {
             nodes += applyingUnchecked(move).perft(depth - 1)
         }
         return nodes
+    }
+
+    /// Whether a pseudo-legal move leaves the king safe. Only moves that could expose it are
+    /// tried on a copy of the position: any move while in check, king moves, en passant, and
+    /// moves of a piece on a line with its king. Anything else, and any drop when not in check,
+    /// is safe as it stands.
+    private func isLegal(pseudoLegal move: Move, kingSquare: Square?, inCheck: Bool) -> Bool {
+        guard let kingSquare else { return true }
+        guard let from = move.from else {
+            return !inCheck || leavesKingSafe(move, kingSquare: kingSquare)
+        }
+        if inCheck || from == kingSquare {
+            return leavesKingSafe(move, kingSquare: kingSquare)
+        }
+        let code = board[from.index]
+        if code & 7 == PieceKind.pawn.rawValue, move.to == enPassantSquare, from.file != move.to.file {
+            return leavesKingSafe(move, kingSquare: kingSquare)
+        }
+        let files = from.file - kingSquare.file
+        let ranks = from.rank - kingSquare.rank
+        let isAligned = files == 0 || ranks == 0 || abs(files) == abs(ranks)
+        return !isAligned || leavesKingSafe(move, kingSquare: kingSquare)
     }
 
     private func leavesKingSafe(_ move: Move, kingSquare: Square?) -> Bool {
@@ -315,7 +363,10 @@ extension Position {
 
     // MARK: Making moves
 
-    func applyingUnchecked(_ move: Move) -> Position {
+    /// The position after a move taken from `legalMoves()`, without checking it again. Engines
+    /// use it in their search, where the check would repeat the move generation. Any other move
+    /// gives a position the rules don't allow.
+    public func applyingUnchecked(_ move: Move) -> Position {
         var next = self
         next.applyUnchecked(move)
         return next
