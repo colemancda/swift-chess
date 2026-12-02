@@ -2,7 +2,9 @@ import ChessCore
 import ChessGame
 import SwiftUI
 
-/// SwiftChess: a document-based app with Chess's menus.
+/// SwiftChess: a document-based app with Chess's menus. On iOS the documents open from the
+/// files browser, and the menus show on an iPad with a keyboard; the game's toolbar carries the
+/// same commands for touch.
 @main
 struct ChessApp: App {
 
@@ -10,14 +12,18 @@ struct ChessApp: App {
         DocumentGroup(newDocument: GameDocument()) { configuration in
             GameWindow(document: configuration.$document)
         }
+        #if os(macOS)
         .defaultSize(width: 1200, height: 860)
+        #endif
         .commands {
             GameCommands()
         }
 
+        #if os(macOS)
         Settings {
             SettingsView()
         }
+        #endif
     }
 }
 
@@ -72,11 +78,13 @@ struct GameCommands: Commands {
             .keyboardShortcut("l", modifiers: [.command, .option])
             .disabled(session == nil)
             Toggle("Edge Notation", isOn: $showsEdgeNotation)
+            #if os(macOS)
             Toggle("Floating Board", isOn: Binding(
                 get: { session?.isFloating ?? false },
                 set: { session?.isFloating = $0 }
             ))
             .disabled(session == nil)
+            #endif
             Button("Flip Board") { session?.flip() }
                 .keyboardShortcut("f", modifiers: [.command, .option])
                 .disabled(session == nil)
