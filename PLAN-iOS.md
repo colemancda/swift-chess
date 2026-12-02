@@ -33,7 +33,7 @@ The Mac app keeps sjeng as its engine and doesn't change, apart from shared code
   - `ChessBoard3D` copies `Meshes`, `MTL`, `Styles` and `irradiance.png` one by one, not the `Resources` folder. codesign rejects a flat iOS bundle with a top-level folder called `Resources`. `ChessResources` now looks in `resourceURL` and `bundleURL`.
 - **`SjengEngine`, `EngineLocator`** and their tests are under `#if os(macOS) || os(Linux)`.
 - **`EngineConnection` moved** from `ChessGame` to `ChessEngine`, so an engine target doesn't need `ChessGame`. `SjengEngine`'s conformance moved with it. Every user already imports `ChessEngine`, so nothing needs re-exporting.
-- **The SceneKit board builds empty on iOS** until I4: the files that use AppKit (`BoardScene`, `BoardPicking`, `Materials`, `PiecesInHand`) and their tests are under `canImport(AppKit)`.
+- **The SceneKit board built empty on iOS** until I4: the files that used AppKit (`BoardScene`, `BoardPicking`, `Materials`, `PiecesInHand`) and their tests were under `canImport(AppKit)`.
 - **Results:**
   - The whole package and its tests build for the iOS Simulator.
   - 96 tests pass on the iPhone 18 Pro simulator: ChessCore, the game controller, the engine protocol and the board layout.
@@ -148,27 +148,56 @@ The Mac app keeps sjeng as its engine and doesn't change, apart from shared code
 - **Levels 11 and 12** are bounded by Chess's thinking times, 128 and 256 seconds a move, rather than by depth.
 - **Every level beats the one below it.** The table's monotonic order is also checked by `strengthFollowsChessLevels`.
 
-### I4: the board on UIKit
+### I4: the board on UIKit — done
+
+The whole board, its view and its VoiceOver support now build and run on iOS. Only input and the accessibility element classes differ by platform.
 
 **Colours and paths**
-- A `PlatformColor` type (`NSColor` on the Mac, `UIColor` on iOS) and a matching bezier path type.
-- `BoardScene`'s `calibratedWhite` and `calibratedRed` colours become sRGB, so both platforms render the same.
+- `Platform.swift` defines `PlatformColor`, `PlatformFont` and `PlatformBezierPath` (AppKit or UIKit types), and `SceneFloat`, the type of `SCNVector3`'s components (`CGFloat` on the Mac, `Float` on iOS).
+- Every colour is sRGB, replacing `calibratedWhite` and `calibratedRed`, so both platforms render the same.
+- The move arrows are built as a `CGPath`; the soft contact shadow is drawn with Core Graphics, not `NSImage`.
 
-**`BoardSceneView` is split into shared code and per-platform input:**
-- **Shared:** picking, dragging pieces, the camera and the highlights.
-- **On iOS:**
-  - **Tap** a piece, then tap a square; this is the main way to move on a phone.
-  - **Drag** a piece with one finger.
-  - **Drag with two fingers** to turn the board; **pinch** to zoom.
-  - **Double-tap** an empty space to reset the camera.
-- **Hand shelf:** tap a piece in hand, then tap a square to drop it.
-- **The pieces need to be big enough to tap.** On an iPhone in portrait the camera starts closer and higher, using the `CameraRig` limits that already exist. Pieces near the back rank may need their hit area enlarged.
+**The view, split into shared code and per-platform input**
+- **`BoardSceneView.swift` (shared):** picking, dragging, turning and the camera fit, driven by "pointer down / moved / up / cancelled".
+- **`BoardSceneView+AppKit.swift`:** the mouse events, the right-button turn, scrolling and trackpad pinch, as before.
+- **`BoardSceneView+UIKit.swift`:**
+  - **Tap** a square or piece, then tap a square: the main way to move on a phone. Taps report at once, without waiting to rule out a double tap.
+  - **Drag** a piece with one finger; a one-finger drag off the pieces turns the board.
+  - **Drag with two fingers** to turn; **pinch** to zoom; the two work together.
+  - **Double-tap** off the board to put the camera back.
+  - A cancelled touch, such as an incoming call, puts a dragged piece back.
+- **Hand shelf:** tap a held piece, then a square, to drop it, or drag it on.
+- **Hit areas:** no enlargement was needed. A tap misses a piece's mesh only when it lands on the square itself, which picks the same piece.
+
+**The camera on an iPhone held upright**
+- Below a width-to-height ratio of 1.2, `CameraRig.fit(aspectRatio:)` switches to a horizontal field of view that shows the same width as a 1.2 view. So the board and the Crazyhouse shelf fill the width.
+- Narrow views start higher and closer (66° and 170 units, against 60° and 185).
+  - 66° was chosen from renders: higher tilts catch a glare from the main light on the front-left corner.
+  - A view changing shape moves the camera only if it is still where it started.
+- **Far floor:** a plain white floor beyond the textured one, the white its edges fade to. A tall view sees farther and would otherwise see past the floor's edge.
 
 **SwiftUI and VoiceOver**
-- `ChessBoardView` conforms to `UIViewRepresentable` on iOS, with the same API as on the Mac.
-- **VoiceOver:** `UIAccessibilityElement` for each square and each piece in hand, with `accessibilityFrameInContainerSpace` worked out from the projected rectangles `BoardAccessibility` already calculates. The labels and actions stay the same as on the Mac.
+- `ChessBoardView` is `NSViewRepresentable` on the Mac and `UIViewRepresentable` on iOS, with the same API.
+- **The words and frames are shared:** square labels, held-piece labels, reading order and projected rectangles.
+- **On iOS,** `UIAccessibilityElement`s have live labels and frames (`accessibilityFrameInContainerSpace`) and activate like a press. The view is a semantic group labelled "Chess board".
+- **Why not SwiftUI's `SceneView`:** it can't hit-test, project or unproject points, which picking, dragging and VoiceOver frames need, and SceneKit is deprecated. So the board keeps an `SCNView` subclass, wrapped for SwiftUI.
 
-**Tests:** `ChessBoard3DTests` run on the iOS Simulator. The snapshot tests get their own iPhone reference images.
+**Tests**
+- All `ChessBoard3DTests` now run on iOS. On the Mac they drive the view with mouse events; on iOS they go through the gesture handlers, which take the points a recognizer reports.
+- **New tests:**
+  - two-finger turning and pinching;
+  - double-tap reset;
+  - a cancelled drag;
+  - the installed recognizers;
+  - tapping the shelf;
+  - the direction of vertical turning;
+  - fitting a narrow view, and a portrait snapshot.
+- The snapshot tests only check that the images are detailed, not against references, so no iPhone reference images were needed. The snapshots are written as PNG with ImageIO on both platforms.
+
+**Results**
+- **macOS:** 185 tests pass, and the app builds.
+- **iPhone 18 Pro simulator:** 172 tests pass, including all 47 board tests.
+- **Linux:** 146 tests pass.
 
 ### I5: the iOS app target
 
