@@ -1,5 +1,4 @@
-#if canImport(SceneKit) && canImport(AppKit)
-import AppKit
+#if canImport(SceneKit)
 import ChessCore
 import SceneKit
 
@@ -56,8 +55,17 @@ enum Materials {
         return material
     }
 
+    /// The plain floor beyond `ground()`, the white its texture fades to.
+    static func farFloor() -> SCNMaterial {
+        let material = SCNMaterial()
+        material.name = "Far floor"
+        material.lightingModel = .constant
+        material.diffuse.contents = PlatformColor.white
+        return material
+    }
+
     /// A flat decal drawn over the board: unlit, blended, never hidden by the board it lies on.
-    static func decal(_ contents: Any?, color: NSColor = .white, opacity: CGFloat = 1) -> SCNMaterial {
+    static func decal(_ contents: Any?, color: PlatformColor = .white, opacity: CGFloat = 1) -> SCNMaterial {
         let material = SCNMaterial()
         material.lightingModel = .constant
         material.diffuse.contents = contents
@@ -74,26 +82,26 @@ enum Materials {
         decal(contactShadowImage, opacity: 0.55)
     }
 
-    private static let contactShadowImage: NSImage = {
+    /// Drawn with Core Graphics, which SceneKit takes as it is on both platforms.
+    private static let contactShadowImage: CGImage? = {
         let size = 64
-        let image = NSImage(size: NSSize(width: size, height: size))
-        image.lockFocus()
-        if let context = NSGraphicsContext.current?.cgContext,
-           let gradient = CGGradient(
-               colorsSpace: CGColorSpaceCreateDeviceRGB(),
-               colors: [NSColor.black.cgColor, NSColor.black.withAlphaComponent(0).cgColor] as CFArray,
-               locations: [0, 1]
-           ) {
-            let center = CGPoint(x: size / 2, y: size / 2)
-            context.drawRadialGradient(
-                gradient,
-                startCenter: center, startRadius: 0,
-                endCenter: center, endRadius: CGFloat(size / 2),
-                options: []
-            )
-        }
-        image.unlockFocus()
-        return image
+        guard let context = CGContext(
+            data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ), let gradient = CGGradient(
+            colorsSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
+            colors: [CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1), CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0)] as CFArray,
+            locations: [0, 1]
+        ) else { return nil }
+        let center = CGPoint(x: size / 2, y: size / 2)
+        context.drawRadialGradient(
+            gradient,
+            startCenter: center, startRadius: 0,
+            endCenter: center, endRadius: CGFloat(size / 2),
+            options: []
+        )
+        return context.makeImage()
     }()
 }
 #endif
