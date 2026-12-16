@@ -1,0 +1,11 @@
+{
+  "architectures" : [ "@CHESS_BUNDLE_ARCH@" ],
+  "build" : "@CHESS_BUILD@",
+  "description" : "Chess against sjeng or SwiftEngine; engine-match plays them against each other.",
+  "executable" : "engine-match",
+  "formatVersion" : 1,
+  "id" : "@CHESS_BUNDLE_ID@",
+  "name" : "Chess",
+  "sdk" : "1.0",
+  "version" : "@CHESS_VERSION@"
+}
