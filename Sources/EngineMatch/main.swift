@@ -243,7 +243,10 @@ func parseOptions() throws -> Options {
     } else {
         options.sjengExecutable = EngineLocator.locate()
     }
-    let resources = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("Resources/sjeng")
+    // sjeng's files: an app bundle's resources/sjeng, or Resources/sjeng in the checkout.
+    let resources = ProcessInfo.processInfo.environment["BUNDLE_PATH"].map {
+        URL(fileURLWithPath: $0).appendingPathComponent("resources/sjeng")
+    } ?? URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("Resources/sjeng")
     options.sjengResources = ["normal.opn", "sjeng.rc"].map { resources.appendingPathComponent($0) }
         .filter { FileManager.default.fileExists(atPath: $0.path) }
     return options
