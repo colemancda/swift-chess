@@ -13,9 +13,10 @@ public enum EngineLocator {
     /// The places to look, in order:
     /// 1. `SJENG_PATH`.
     /// 2. The app's helper, `Contents/Helpers/sjeng`.
-    /// 3. `libexec/sjeng` beside the executable's directory, for an installed Linux build.
-    /// 4. `sjeng` on `PATH`.
-    /// 5. `/usr/games/sjeng`, where Debian's package installs it.
+    /// 3. `sjeng` beside the executable, as in a Linux app bundle's `bin/<arch>`.
+    /// 4. `libexec/sjeng` beside the executable's directory, for an installed Linux build.
+    /// 5. `sjeng` on `PATH`.
+    /// 6. `/usr/games/sjeng`, where Debian's package installs it.
     public static func candidates(
         bundle: Bundle = .main,
         environment: [String: String] = ProcessInfo.processInfo.environment
@@ -26,6 +27,7 @@ public enum EngineLocator {
         }
         urls.append(bundle.bundleURL.appendingPathComponent("Contents/Helpers/\(executableName)"))
         if let executable = bundle.executableURL {
+            urls.append(executable.deletingLastPathComponent().appendingPathComponent(executableName))
             urls.append(
                 executable
                     .deletingLastPathComponent()
