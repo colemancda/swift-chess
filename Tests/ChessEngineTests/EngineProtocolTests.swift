@@ -96,6 +96,9 @@ struct EngineLocatorTests {
         ).map(\.path)
         #expect(candidates.first == "/opt/sjeng")
         #expect(candidates.contains { $0.hasSuffix("/Contents/Helpers/sjeng") })
+        if let executable = Bundle.main.executableURL {
+            #expect(candidates.contains(executable.deletingLastPathComponent().appendingPathComponent("sjeng").path))
+        }
         #expect(candidates.suffix(3) == ["/usr/local/bin/sjeng", "/usr/bin/sjeng", "/usr/games/sjeng"])
     }
 
